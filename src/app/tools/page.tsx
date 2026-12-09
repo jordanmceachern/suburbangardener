@@ -1,3 +1,4 @@
+import Link from "next/link";
 import React from "react";
 
 // Renders the Tools Page page and its page-specific behavior.
@@ -35,7 +36,12 @@ export default function ToolsPage() {
               Design your garden layout with our interactive drag-and-drop
               planner. Optimize space and plan companion planting.
             </p>
-            <button className="tool-button">Launch Planner</button>
+            <Link
+              href="/tools/irrigation"
+              className="tool-button block text-center"
+            >
+              Launch Planner
+            </Link>
           </div>
 
           <div className="tool-card">
