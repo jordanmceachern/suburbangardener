@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import { useAuth } from "../lib/auth-nextauth";
 import { cn, customBuildStyles } from "../lib/tailwind";
 
 interface CustomBuildSectionProps {
@@ -13,8 +12,6 @@ interface CustomBuildSectionProps {
 export default function CustomBuildSection({
   className = "",
 }: CustomBuildSectionProps) {
-  const { isAuthenticated } = useAuth();
-
   return (
     <section className={cn(customBuildStyles.section, className)}>
       <div className={customBuildStyles.inner}>
@@ -34,21 +31,14 @@ export default function CustomBuildSection({
           </li>
         </ul>
         <div className={customBuildStyles.actions}>
-          {!isAuthenticated && (
-            <>
-              <Link
-                href="/login?mode=signUp"
-                className={customBuildStyles.primaryButton}
-              >
-                Create Account
-              </Link>
-              <Link href="/login" className={customBuildStyles.secondaryButton}>
-                Sign In
-              </Link>
-            </>
-          )}
           <Link href="/tools" className={customBuildStyles.tertiaryButton}>
             Explore Tools
+          </Link>
+          <Link
+            href="/tools/irrigation"
+            className={customBuildStyles.primaryButton}
+          >
+            Build Irrigation
           </Link>
         </div>
       </div>

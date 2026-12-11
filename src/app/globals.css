@@ -315,26 +315,56 @@ html[data-theme="light"] {
   .auth-input:-webkit-autofill,
   .auth-input:-webkit-autofill:hover,
   .auth-input:-webkit-autofill:focus,
-  .auth-input:-webkit-autofill:active {
-    -webkit-box-shadow: 0 0 0px 1000px #ffffff inset;
-    -webkit-text-fill-color: #111827;
-    background-color: #ffffff;
+  .auth-input:-webkit-autofill:active,
+  .auth-input:autofill,
+  .auth-input:autofill:hover,
+  .auth-input:autofill:focus,
+  .auth-input:autofill:active {
+    -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
+    box-shadow: 0 0 0px 1000px #ffffff inset !important;
+    -webkit-text-fill-color: #111827 !important;
+    color: #111827 !important;
+    caret-color: #111827 !important;
+    background-color: #ffffff !important;
     border-color: #d1d5db;
     transition: background-color 5000s ease-in-out 0s;
+  }
+
+  .auth-input:-webkit-autofill::first-line,
+  .auth-input:autofill::first-line {
+    color: #111827 !important;
   }
 
   .dark .auth-input:-webkit-autofill,
   .dark .auth-input:-webkit-autofill:hover,
   .dark .auth-input:-webkit-autofill:focus,
   .dark .auth-input:-webkit-autofill:active,
+  .dark .auth-input:autofill,
+  .dark .auth-input:autofill:hover,
+  .dark .auth-input:autofill:focus,
+  .dark .auth-input:autofill:active,
   html[data-theme="dark"] .auth-input:-webkit-autofill,
   html[data-theme="dark"] .auth-input:-webkit-autofill:hover,
-  html[data-theme="dark"] .auth-input:-webkit-autofill:focus,
-  html[data-theme="dark"] .auth-input:-webkit-autofill:active {
-    -webkit-box-shadow: 0 0 0px 1000px #cfeccf inset;
-    -webkit-text-fill-color: #111827;
-    background-color: #cfeccf;
+  html[data-theme="dark"] .auth_input:-webkit-autofill:focus,
+  html[data-theme="dark"] .auth_input:-webkit-autofill:active,
+  html[data-theme="dark"] .auth-input:autofill,
+  html[data-theme="dark"] .auth-input:autofill:hover,
+  html[data-theme="dark"] .auth-input:autofill:focus,
+  html[data-theme="dark"] .auth-input:autofill:active {
+    -webkit-box-shadow: 0 0 0px 1000px #cfeccf inset !important;
+    box-shadow: 0 0 0px 1000px #cfeccf inset !important;
+    -webkit-text-fill-color: #111827 !important;
+    color: #111827 !important;
+    caret-color: #111827 !important;
+    background-color: #cfeccf !important;
     border-color: #9ccc9d;
+  }
+
+  .dark .auth-input:-webkit-autofill::first-line,
+  .dark .auth-input:autofill::first-line,
+  html[data-theme="dark"] .auth-input:-webkit-autofill::first-line,
+  html[data-theme="dark"] .auth-input:autofill::first-line {
+    color: #111827 !important;
   }
 
   .auth-button {
@@ -572,15 +602,15 @@ html[data-theme="light"] {
   }
 
   .tools-header {
-    @apply text-center mb-12;
+    @apply mb-12 rounded-lg border border-tertiary-200 bg-tertiary-100 p-6 text-center dark:border-tertiary-700 dark:bg-tertiary-800;
   }
 
   .tools-title {
-    @apply text-4xl font-bold text-primary-900 dark:text-primary-100 mb-4;
+    @apply text-2xl font-bold text-foreground-light dark:text-foreground-dark sm:text-4xl;
   }
 
   .tools-subtitle {
-    @apply text-lg text-neutral-600 dark:text-neutral-400 max-w-2xl mx-auto;
+    @apply text-lg text-foreground-light dark:text-foreground-dark max-w-2xl mx-auto;
   }
 
   .tools-grid {
@@ -588,7 +618,7 @@ html[data-theme="light"] {
   }
 
   .tool-card {
-    @apply bg-white dark:bg-neutral-800 rounded-lg shadow-lg p-6;
+    @apply bg-primary-100 dark:bg-slate-600 rounded-lg shadow-lg border border-primary-200 dark:border-slate-500 p-6;
   }
 
   .tool-icon-wrap {
@@ -648,15 +678,15 @@ html[data-theme="light"] {
   }
 
   .tool-title {
-    @apply text-xl font-semibold text-neutral-900 dark:text-neutral-100 mb-3;
+    @apply text-xl font-semibold text-foreground-light dark:text-foreground-dark mb-3;
   }
 
   .tool-copy {
-    @apply text-neutral-600 dark:text-neutral-400 mb-6;
+    @apply text-foreground-light dark:text-foreground-dark mb-6;
   }
 
   .tool-button {
-    @apply w-full bg-primary-600 hover:bg-primary-700 text-white py-2 px-4 rounded-lg font-medium transition-colors;
+    @apply w-full bg-primary-500 hover:bg-primary-600 text-white py-2 px-4 rounded-lg font-medium transition-colors;
   }
 
   .tools-feature {

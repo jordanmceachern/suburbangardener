@@ -1,49 +1,22 @@
 import { render, screen } from "@testing-library/react";
 import CustomBuildSection from "@/components/CustomBuildSection";
-import { useAuth } from "@/lib/auth-nextauth";
 import { customBuildStyles, homePostStyles } from "@/lib/tailwind";
 
-jest.mock("@/lib/auth-nextauth", () => ({
-  useAuth: jest.fn(),
-}));
-
 describe("CustomBuildSection Component", () => {
-  beforeEach(() => {
-    (useAuth as jest.Mock).mockReturnValue({
-      isAuthenticated: false,
-      isLoading: false,
-      user: null,
-    });
-  });
-
-  it("keeps the explore tools CTA visible for logged-out users while showing sign-up options", () => {
+  it("shows only the tool actions in the section", () => {
     render(<CustomBuildSection />);
 
     expect(
       screen.getByRole("link", { name: /explore tools/i })
     ).toHaveAttribute("href", "/tools");
     expect(
-      screen.getByRole("link", { name: /create account/i })
-    ).toHaveAttribute("href", "/login?mode=signUp");
-  });
-
-  it("shows explore tools instead of account prompts when a user is logged in", () => {
-    (useAuth as jest.Mock).mockReturnValue({
-      isAuthenticated: true,
-      isLoading: false,
-      user: { id: "1", name: "Test User", email: "test@example.com" },
-    });
-
-    render(<CustomBuildSection />);
-
-    expect(
-      screen.getByRole("link", { name: /explore tools/i })
-    ).toHaveAttribute("href", "/tools");
+      screen.getByRole("link", { name: /build irrigation/i })
+    ).toHaveAttribute("href", "/tools/irrigation");
     expect(
       screen.queryByRole("link", { name: /create account/i })
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: /log in/i })
+      screen.queryByRole("link", { name: /sign in/i })
     ).not.toBeInTheDocument();
   });
 
@@ -55,7 +28,6 @@ describe("CustomBuildSection Component", () => {
   it("should maintain CSS classes for the custom build section layout", () => {
     const { container } = render(<CustomBuildSection />);
 
-    // Check for section-related classes
     const hasSectionClasses =
       container.innerHTML.includes("section") ||
       container.innerHTML.includes("community") ||

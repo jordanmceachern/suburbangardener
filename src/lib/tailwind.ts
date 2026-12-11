@@ -199,7 +199,10 @@ export const greetingStyles = {
     "rounded-lg p-6 bg-tertiary-100 dark:bg-tertiary-800 border border-tertiary-200 dark:border-tertiary-700 flex flex-col items-start sm:items-center w-full",
   heading:
     "text-2xl sm:text-4xl font-bold text-foreground-light dark:text-foreground-dark text-center",
-  text: "text-start sm:text-center text-lg text-foreground-light dark:text-foreground-dark mt-1 mb-4",
+  text: "text-start sm:text-center text-lg text-foreground-light dark:text-foreground-dark mt-1 mb-[24px]",
+  actions: "flex flex-col sm:flex-row gap-4 justify-center",
+  primaryButton: buttonStyles.primary,
+  secondaryButton: buttonStyles.secondary,
 } as const;
 
 export const fontStyleTestStyles = {
@@ -556,4 +559,20 @@ export const sharedEditFormLoadingStyles = {
     "mx-auto h-8 w-64 rounded bg-neutral-200 dark:bg-neutral-600",
   editSkeletonField: "h-14 rounded bg-neutral-200 dark:bg-neutral-600",
   editSkeletonBody: "h-64 rounded bg-neutral-200 dark:bg-neutral-600",
+} as const;
+
+export const toolsPageStyles = {
+  page: "min-h-screen bg-background-light dark:bg-background-dark",
+  shell: "max-w-6xl mx-auto px-4 py-8",
+  title:
+    "mb-12 text-center text-2xl sm:text-4xl font-bold text-foreground-light dark:text-foreground-dark",
+  grid: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8",
+  card: "bg-primary-100 dark:bg-slate-600 rounded-lg shadow-lg border border-primary-200 dark:border-slate-500 p-6",
+  iconWrap:
+    "flex items-center justify-center w-16 h-16 rounded-lg mb-4 bg-green-100 dark:bg-green-900",
+  icon: "w-8 h-8 text-green-600 dark:text-green-400",
+  cardTitle:
+    "text-xl font-semibold text-foreground-light dark:text-foreground-dark mb-3",
+  copy: "text-foreground-light dark:text-foreground-dark mb-6",
+  button: cn(buttonStyles.primary, "block w-full text-center font-medium"),
 } as const;
