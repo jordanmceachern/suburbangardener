@@ -22,7 +22,7 @@ Use this skill for any new or changed UI markup in this workspace, including pag
    - primary, tertiary, and secondary site colors
    - responsive `sm:` typography and stacked-to-row layouts
    - `text-foreground-light` / `text-foreground-dark` body text
-5. Reuse `buttonStyles`, `cn`, and existing style objects before creating new utility strings.
+5. For button work, always import and reuse `buttonStyles` or a shared style object derived from `buttonStyles` (`primary`, `secondary`, `tertiary`, `danger`). Do not invent one-off button palettes in globals or component-local utility strings. Reuse `buttonStyles`, `cn`, and existing style objects before creating new utility strings.
 6. Keep presentation in the form already established by the file. Do not migrate existing global classes into a new style object unless the user requests a refactor.
 7. Put genuinely new page-level spacing and layout in an existing style system rather than mixing site styling with globals unless a state or browser-specific behavior requires CSS.
 8. Match light and dark variants together. Every new colored surface, border, and text color must have an intentional dark-mode counterpart.

@@ -6,6 +6,7 @@ import { Circle, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } fr
 import type Konva from "konva";
 import { buildGraphIndex } from "@/lib/irrigation/graph";
 import { distanceM, getPlanBoundsM, snapPointM } from "@/lib/irrigation/units";
+import { irrigationButtonStyles } from "@/lib/tailwind";
 import type { PlannerMode } from "@/lib/irrigation/plannerReducer";
 import type {
   IrrigationPlan,
@@ -118,7 +119,7 @@ export default function IrrigationCanvas({
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-stone-600 dark:text-stone-300">
+        <p className="text-base text-stone-600 dark:text-stone-300">
           {mode === "calibrating"
             ? "Click two points on the image to set a known distance."
             : connectingFrom
@@ -126,13 +127,13 @@ export default function IrrigationCanvas({
               : "Drag equipment to move it. The plan snaps to the selected grid."}
         </p>
         <div className="flex gap-2" aria-label="Canvas view controls">
-          <button type="button" className="irrigation-control" onClick={() => setZoom((value) => Math.max(0.5, value - 0.25))}>
+          <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setZoom((value) => Math.max(0.5, value - 0.25))}>
             Zoom out
           </button>
-          <button type="button" className="irrigation-control" onClick={resetView}>
+          <button type="button" className={irrigationButtonStyles.tertiary} onClick={resetView}>
             Fit
           </button>
-          <button type="button" className="irrigation-control" onClick={() => setZoom((value) => Math.min(3, value + 0.25))}>
+          <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setZoom((value) => Math.min(3, value + 0.25))}>
             Zoom in
           </button>
         </div>
@@ -233,7 +234,7 @@ export default function IrrigationCanvas({
                     y={(from.positionM.yM + to.positionM.yM) * WORLD_PIXELS_PER_METRE / 2 - 18}
                     width={48}
                     align="center"
-                    fontSize={11}
+                    fontSize={12}
                     fontStyle="bold"
                     fill={selected ? "#7c3aed" : "#374151"}
                     listening={false}
@@ -297,7 +298,7 @@ export default function IrrigationCanvas({
                     y={-7}
                     width={16}
                     align="center"
-                    fontSize={14}
+                    fontSize={16}
                     fontStyle="bold"
                     fill="#ffffff"
                     listening={false}
@@ -308,7 +309,7 @@ export default function IrrigationCanvas({
                     y={style.radius * WORLD_PIXELS_PER_METRE + 5}
                     width={90}
                     align="center"
-                    fontSize={10}
+                    fontSize={12}
                     fill="#292524"
                     listening={false}
                   />
@@ -323,7 +324,7 @@ export default function IrrigationCanvas({
                 listening={false}
               >
                 <Circle radius={10} fill="#f97316" stroke="#ffffff" strokeWidth={3} />
-                <Text text={`${index + 1}`} x={-5} y={-6} fontSize={11} fontStyle="bold" fill="#ffffff" />
+                <Text text={`${index + 1}`} x={-5} y={-6} fontSize={12} fontStyle="bold" fill="#ffffff" />
               </Group>
             ))}
           </Layer>

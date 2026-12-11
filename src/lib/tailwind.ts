@@ -566,13 +566,29 @@ export const toolsPageStyles = {
   shell: "max-w-6xl mx-auto px-4 py-8",
   title:
     "mb-12 text-center text-2xl sm:text-4xl font-bold text-foreground-light dark:text-foreground-dark",
-  grid: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8",
+  grid: "grid grid-cols-1 md:grid-cols-2 gap-8",
   card: "bg-primary-100 dark:bg-slate-600 rounded-lg shadow-lg border border-primary-200 dark:border-slate-500 p-6",
-  iconWrap:
-    "flex items-center justify-center w-16 h-16 rounded-lg mb-4 bg-green-100 dark:bg-green-900",
-  icon: "w-8 h-8 text-green-600 dark:text-green-400",
   cardTitle:
-    "text-xl font-semibold text-foreground-light dark:text-foreground-dark mb-3",
+    "text-center text-xl font-semibold text-foreground-light dark:text-foreground-dark mb-3",
   copy: "text-foreground-light dark:text-foreground-dark mb-6",
-  button: cn(buttonStyles.primary, "block w-full text-center font-medium"),
+  button: cn(
+    buttonStyles.tertiary,
+    "block w-fit mx-auto text-center font-medium"
+  ),
+} as const;
+
+export const irrigationButtonStyles = {
+  primary: cn(
+    buttonStyles.primary,
+    "text-base font-medium disabled:opacity-50"
+  ),
+  secondary: cn(
+    buttonStyles.secondary,
+    "text-base font-medium disabled:opacity-50"
+  ),
+  tertiary: cn(
+    buttonStyles.tertiary,
+    "text-base font-medium disabled:opacity-50"
+  ),
+  danger: cn(buttonStyles.danger, "text-base font-medium"),
 } as const;

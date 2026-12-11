@@ -20,6 +20,7 @@ import {
 } from "@/lib/irrigation/units";
 import { validateImageUpload } from "@/lib/imageUpload";
 import { useAuth } from "@/lib/auth-nextauth";
+import { irrigationButtonStyles } from "@/lib/tailwind";
 
 const IrrigationCanvas = dynamic(() => import("./IrrigationCanvas"), { ssr: false });
 
@@ -256,16 +257,16 @@ export default function IrrigationPlanner() {
       <section className="rounded-2xl border border-stone-200 bg-white/90 p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900/90">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h2 className="text-xl font-semibold text-stone-900 dark:text-stone-100">Yard plan</h2>
-            <p className="mt-1 max-w-2xl text-sm text-stone-600 dark:text-stone-300">
+            <h2 className="text-2xl font-semibold text-stone-900 dark:text-stone-100">Yard plan</h2>
+            <p className="mt-1 max-w-2xl text-base text-stone-600 dark:text-stone-300">
               Upload a yard sketch or aerial image, then set the scale with two points and a known distance.
               The image stays in this browser session.
             </p>
           </div>
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-200">Yard image</span>
+            <span className="mb-1 block text-base font-medium text-stone-700 dark:text-stone-200">Yard image</span>
             <input
-              className="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100"
+              className="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100"
               type="file"
               accept="image/*"
               onChange={(event) => selectFile(event.target.files?.[0])}
@@ -276,39 +277,39 @@ export default function IrrigationPlanner() {
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              className="irrigation-control"
+              className={irrigationButtonStyles.secondary}
               disabled={isSavingImage}
               onClick={saveImageToCloudinary}
             >
               {isSavingImage ? "Saving image…" : "Save image to Cloudinary"}
             </button>
             {savedImageUrl && (
-              <span className="text-sm text-green-700 dark:text-green-300" role="status">
+              <span className="text-base text-green-700 dark:text-green-300" role="status">
                 Yard image saved.
               </span>
             )}
           </div>
         )}
         {imageFile && !isAuthLoading && !isAuthenticated && (
-          <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
+          <p className="mt-2 text-base text-stone-500 dark:text-stone-400">
             Sign in to save your yard image to Cloudinary. Local planning does not require an account.
           </p>
         )}
         {imageSaveError && (
-          <p className="mt-2 text-sm text-red-700 dark:text-red-300" role="alert">
+          <p className="mt-2 text-base text-red-700 dark:text-red-300" role="alert">
             {imageSaveError}
           </p>
         )}
-        {imageError && <p className="mt-2 text-sm text-red-700 dark:text-red-300" role="alert">{imageError}</p>}
+        {imageError && <p className="mt-2 text-base text-red-700 dark:text-red-300" role="alert">{imageError}</p>}
 
         {state.mode === "calibrating" && plan.yardImage && (
           <div className="mt-4 rounded-xl bg-orange-50 p-4 dark:bg-orange-950/30">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-              <div className="text-sm text-orange-950 dark:text-orange-100">
+              <div className="text-base text-orange-950 dark:text-orange-100">
                 <strong>Step 1:</strong> Click the two ends of a known measurement on the image.
                 <span className="ml-2">Points selected: {calibrationPoints.length}/2</span>
               </div>
-              <label className="text-sm text-stone-700 dark:text-stone-200">
+              <label className="text-base text-stone-700 dark:text-stone-200">
                 <span className="mr-2 font-medium">Known distance (m)</span>
                 <input
                   className="w-28 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
@@ -319,27 +320,27 @@ export default function IrrigationPlanner() {
                   onChange={(event) => setKnownDistanceM(event.target.value)}
                 />
               </label>
-              <button type="button" className="irrigation-primary" onClick={completeCalibration}>Apply scale</button>
-              <button type="button" className="irrigation-control" onClick={() => setCalibrationPoints([])}>Reset points</button>
+              <button type="button" className={irrigationButtonStyles.primary} onClick={completeCalibration}>Apply scale</button>
+              <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setCalibrationPoints([])}>Reset points</button>
             </div>
-            {calibrationError && <p className="mt-2 text-sm text-red-700 dark:text-red-300" role="alert">{calibrationError}</p>}
+            {calibrationError && <p className="mt-2 text-base text-red-700 dark:text-red-300" role="alert">{calibrationError}</p>}
           </div>
         )}
       </section>
 
       <div className="flex flex-wrap gap-2" aria-label="Planner actions">
-        <button type="button" className="irrigation-primary" onClick={() => setMode("placing-source")} disabled={plan.nodes.some((node) => node.kind === "source")}>
+        <button type="button" className={irrigationButtonStyles.primary} onClick={() => setMode("placing-source")} disabled={plan.nodes.some((node) => node.kind === "source")}>
           Add water source
         </button>
-        <button type="button" className="irrigation-control" onClick={() => setMode("placing-joint")}>Add joint</button>
-        <button type="button" className="irrigation-control" onClick={() => setMode("placing-head")}>Add sprinkler</button>
-        <button type="button" className="irrigation-control" disabled={!selectedNode} onClick={() => selectedNode && dispatch({ type: "begin-connection", nodeId: selectedNode.id })}>
+        <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setMode("placing-joint")}>Add joint</button>
+        <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setMode("placing-head")}>Add sprinkler</button>
+        <button type="button" className={irrigationButtonStyles.tertiary} disabled={!selectedNode} onClick={() => selectedNode && dispatch({ type: "begin-connection", nodeId: selectedNode.id })}>
           Connect from selected
         </button>
-        <button type="button" className="irrigation-control" disabled={!state.selection} onClick={deleteSelection}>Delete selected</button>
-        <button type="button" className="irrigation-control" onClick={() => dispatch({ type: "cancel" })}>Cancel mode</button>
-        <button type="button" className="irrigation-control" disabled={state.past.length === 0} onClick={() => dispatch({ type: "undo" })}>Undo</button>
-        <button type="button" className="irrigation-control" disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}>Redo</button>
+        <button type="button" className={irrigationButtonStyles.danger} disabled={!state.selection} onClick={deleteSelection}>Delete selected</button>
+        <button type="button" className={irrigationButtonStyles.secondary} onClick={() => dispatch({ type: "cancel" })}>Cancel mode</button>
+        <button type="button" className={irrigationButtonStyles.tertiary} disabled={state.past.length === 0} onClick={() => dispatch({ type: "undo" })}>Undo</button>
+        <button type="button" className={irrigationButtonStyles.tertiary} disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}>Redo</button>
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -360,59 +361,59 @@ export default function IrrigationPlanner() {
         <aside className="space-y-4">
           <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-stone-900 dark:text-stone-100">Plan summary</h2>
-              <span className="text-sm font-semibold text-green-700 dark:text-green-300">{formatMetres(totalPipeLength)}</span>
+              <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Plan summary</h2>
+              <span className="text-base font-semibold text-green-700 dark:text-green-300">{formatMetres(totalPipeLength)}</span>
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+            <dl className="mt-3 grid grid-cols-2 gap-2 text-base">
               <div><dt className="text-stone-500 dark:text-stone-400">Equipment</dt><dd className="font-medium">{plan.nodes.length}</dd></div>
               <div><dt className="text-stone-500 dark:text-stone-400">Pipes</dt><dd className="font-medium">{plan.edges.length}</dd></div>
               <div><dt className="text-stone-500 dark:text-stone-400">Grid</dt><dd className="font-medium">{plan.gridM} m</dd></div>
               <div><dt className="text-stone-500 dark:text-stone-400">Scale</dt><dd className="font-medium">{plan.yardImage?.calibration ? "Calibrated" : "Not set"}</dd></div>
             </dl>
-            <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">Measurements are geometric only. No pressure, flow, or installation-compliance calculations are performed.</p>
+            <p className="mt-3 text-base text-stone-500 dark:text-stone-400">Measurements are geometric only. No pressure, flow, or installation-compliance calculations are performed.</p>
           </section>
 
           {(selectedNode || selectedEdge) && (
             <section className="rounded-2xl border border-purple-200 bg-purple-50 p-4 dark:border-purple-800 dark:bg-purple-950/30">
-              <h2 className="font-semibold text-purple-950 dark:text-purple-100">Selected {selectedNode ? selectedNode.kind : "pipe"}</h2>
+              <h2 className="text-lg font-semibold text-purple-950 dark:text-purple-100">Selected {selectedNode ? selectedNode.kind : "pipe"}</h2>
               {selectedNode && (
-                <div className="mt-3 space-y-2 text-sm">
+                <div className="mt-3 space-y-2 text-base">
                   <label className="block"><span className="mb-1 block font-medium">Label</span><input className="irrigation-input" value={selectedNode.label} onChange={(event) => dispatch({ type: "update-node", node: { ...selectedNode, label: event.target.value } })} /></label>
                   <p>X {selectedNode.positionM.xM.toFixed(2)} m · Y {selectedNode.positionM.yM.toFixed(2)} m</p>
                 </div>
               )}
               {selectedEdge && (
-                <div className="mt-3 space-y-2 text-sm">
+                <div className="mt-3 space-y-2 text-base">
                   <label className="block"><span className="mb-1 block font-medium">Diameter (mm)</span><input className="irrigation-input" type="number" min="1" value={selectedEdge.diameterMm} onChange={(event) => dispatch({ type: "update-edge", edge: { ...selectedEdge, diameterMm: Math.max(1, Number(event.target.value)) } })} /></label>
-                  <p className="text-xs text-purple-800 dark:text-purple-200">Material: {selectedEdge.material}</p>
+                  <p className="text-base text-purple-800 dark:text-purple-200">Material: {selectedEdge.material}</p>
                 </div>
               )}
             </section>
           )}
 
           <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900">
-            <h2 className="font-semibold text-stone-900 dark:text-stone-100">Layout checks</h2>
+            <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Layout checks</h2>
             {diagnostics.length === 0 ? (
-              <p className="mt-2 text-sm text-green-700 dark:text-green-300">No graph issues found.</p>
+              <p className="mt-2 text-base text-green-700 dark:text-green-300">No graph issues found.</p>
             ) : (
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-800 dark:text-amber-200">
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-base text-amber-800 dark:text-amber-200">
                 {diagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${index}`}>{diagnostic.message}</li>)}
               </ul>
             )}
           </section>
 
           <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900">
-            <h2 className="font-semibold text-stone-900 dark:text-stone-100">Equipment</h2>
+            <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Equipment</h2>
             <ul className="mt-2 space-y-2">
               {plan.nodes.map((node) => (
                 <li key={node.id}>
                   <button type="button" className="irrigation-list-item" onClick={() => dispatch({ type: "select", selection: { kind: "node", id: node.id } })}>
                     <span className="font-medium">{node.label}</span>
-                    <span className="text-xs text-stone-500 dark:text-stone-400">{node.kind} · {node.positionM.xM.toFixed(1)}, {node.positionM.yM.toFixed(1)} m</span>
+                    <span className="text-base text-stone-500 dark:text-stone-400">{node.kind} · {node.positionM.xM.toFixed(1)}, {node.positionM.yM.toFixed(1)} m</span>
                   </button>
                 </li>
               ))}
-              {plan.nodes.length === 0 && <li className="text-sm text-stone-500 dark:text-stone-400">No equipment placed yet.</li>}
+              {plan.nodes.length === 0 && <li className="text-base text-stone-500 dark:text-stone-400">No equipment placed yet.</li>}
             </ul>
           </section>
         </aside>
