@@ -664,3 +664,24 @@ export const irrigationPlannerStyles = {
   inlineGap: "ml-2",
   inlineFieldLabel: "mr-2 font-medium",
 } as const;
+
+export const dashboardFeedbackStyles = {
+  card: "dashboard-settings-card",
+  heading: "dashboard-settings-heading",
+  icon: "dashboard-settings-icon",
+  title: "dashboard-settings-title",
+  subtitle: "dashboard-settings-subtitle",
+  body: "dashboard-settings-body",
+  field: "space-y-3",
+  textarea: cn(PostFormStyles.textarea, "min-h-32"),
+  meta: "flex flex-col items-end gap-3",
+  count: "self-start text-base text-neutral-700 dark:text-white/80",
+  message: "text-center text-lg font-medium text-neutral-900 dark:text-white",
+  error: "text-base font-medium text-red-700 dark:text-red-300",
+  button: cn(
+    buttonStyles.primary,
+    "inline-flex h-12 min-h-12 items-center justify-center rounded-lg px-4 py-0 text-lg font-bold leading-none"
+  ),
+  buttonContent:
+    "inline-flex h-6 items-center justify-center gap-2 leading-none",
+} as const;

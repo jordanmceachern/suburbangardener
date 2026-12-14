@@ -104,6 +104,36 @@ ${errorData.errorInfo.componentStack}
   }
 }
 
+export async function sendFeedbackEmail({
+  email,
+  message,
+}: {
+  email: string;
+  message: string;
+}): Promise<{ success: boolean; skipped?: boolean; error?: unknown }> {
+  if (!resend) {
+    console.warn(
+      "RESEND_API_KEY is not configured. Feedback email was not sent."
+    );
+    return { success: false, skipped: true };
+  }
+
+  try {
+    await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev",
+      to: "jormceachern@proton.me",
+      replyTo: email,
+      subject: "[Suburban Gardener] Site feedback or help request",
+      text: `User email: ${email}\n\nMessage:\n${message}`,
+    });
+
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to send feedback email:", error);
+    return { success: false, error };
+  }
+}
+
 // Environment variable you need to set in .env.local:
 // RESEND_API_KEY=your_resend_api_key
 //

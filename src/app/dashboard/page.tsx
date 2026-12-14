@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { HelpCircle } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../lib/auth-nextauth";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import Link from "next/link";
+import { dashboardFeedbackStyles } from "@/lib/tailwind";
 
 interface DashboardPost {
   id: string;
@@ -28,7 +30,15 @@ export default function DashboardPage() {
   const [myPosts, setMyPosts] = useState<DashboardPost[]>([]);
   const [myPostsLoading, setMyPostsLoading] = useState(true);
   const [myPostsError, setMyPostsError] = useState("");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [feedbackStatus, setFeedbackStatus] = useState("");
+  const [feedbackError, setFeedbackError] = useState("");
+  const [isSendingFeedback, setIsSendingFeedback] = useState(false);
+  const [feedbackCooldown, setFeedbackCooldown] = useState(false);
+  const [feedbackConfirmOpen, setFeedbackConfirmOpen] = useState(false);
   const cooldownTimeoutRef = useRef<number | null>(null);
+  const feedbackLockRef = useRef(false);
+  const feedbackTimeoutRef = useRef<number | null>(null);
   const isDeleteRedirectingRef = useRef(false);
   const deleteRedirectKey = "suburban-gardener-delete-home-redirect";
 
@@ -66,6 +76,9 @@ export default function DashboardPage() {
       if (cooldownTimeoutRef.current) {
         window.clearTimeout(cooldownTimeoutRef.current);
       }
+      if (feedbackTimeoutRef.current) {
+        window.clearTimeout(feedbackTimeoutRef.current);
+      }
     };
   }, []);
 
@@ -79,6 +92,20 @@ export default function DashboardPage() {
     cooldownTimeoutRef.current = window.setTimeout(() => {
       setDeleteCooldown(false);
     }, 5000);
+  };
+
+  const startFeedbackCooldown = () => {
+    if (feedbackTimeoutRef.current) {
+      window.clearTimeout(feedbackTimeoutRef.current);
+    }
+
+    feedbackLockRef.current = true;
+    setFeedbackCooldown(true);
+    feedbackTimeoutRef.current = window.setTimeout(() => {
+      setFeedbackCooldown(false);
+      feedbackLockRef.current = false;
+      feedbackTimeoutRef.current = null;
+    }, 1000);
   };
 
   // Handles Logout for the current user interaction.
@@ -144,6 +171,48 @@ export default function DashboardPage() {
     }
   };
 
+  // Sends feedback once and blocks duplicate submissions for a short cooldown.
+  const handleFeedbackSubmit = async () => {
+    const message = feedbackMessage.trim();
+    if (feedbackLockRef.current || feedbackCooldown || !message) return;
+
+    if (!feedbackConfirmOpen) {
+      setFeedbackConfirmOpen(true);
+      setFeedbackError("");
+      setFeedbackStatus("");
+      feedbackLockRef.current = true;
+      startFeedbackCooldown();
+      return;
+    }
+
+    feedbackLockRef.current = true;
+    setIsSendingFeedback(true);
+    startFeedbackCooldown();
+    setFeedbackError("");
+    setFeedbackStatus("");
+
+    try {
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Unable to send feedback.");
+      }
+      setFeedbackMessage("");
+      setFeedbackStatus("Message sent. Thank you for your feedback.");
+      setFeedbackConfirmOpen(false);
+    } catch (error) {
+      setFeedbackError(
+        error instanceof Error ? error.message : "Unable to send feedback."
+      );
+    } finally {
+      setIsSendingFeedback(false);
+    }
+  };
+
   // Fetches the current user's posts for the dashboard.
   useEffect(() => {
     if (!user) {
@@ -206,6 +275,18 @@ export default function DashboardPage() {
       isActive = false;
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!feedbackConfirmOpen) return;
+
+    const timeoutId = window.setTimeout(() => {
+      setFeedbackConfirmOpen(false);
+      setFeedbackError("");
+      setFeedbackStatus("");
+    }, 15000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [feedbackConfirmOpen]);
 
   if (isLoading) {
     return (
@@ -307,74 +388,171 @@ export default function DashboardPage() {
             </div>
           </aside>
 
-          <aside className="dashboard-settings-card">
-            <div className="dashboard-settings-heading">
-              <span className="dashboard-settings-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-7 h-7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+          <div className="space-y-8">
+            <aside className={dashboardFeedbackStyles.card}>
+              <div className={dashboardFeedbackStyles.heading}>
+                <span
+                  className={dashboardFeedbackStyles.icon}
+                  aria-hidden="true"
                 >
-                  <path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9" />
-                  <path d="m18 15 4-4" />
-                  <path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" />
-                </svg>
-              </span>
-              <div>
-                <h2 className="dashboard-settings-title">Settings</h2>
-                <p className="dashboard-settings-subtitle">Account controls</p>
-              </div>
-            </div>
-
-            <div className="dashboard-settings-body">
-              <div className="dashboard-settings-column dashboard-settings-column--danger">
-                <button
-                  type="button"
-                  className="dashboard-delete-button"
-                  onClick={handleDeleteProfile}
-                  disabled={isDeleting || deleteCooldown}
-                >
-                  {deleteCooldown ? (
-                    <span className="dashboard-delete-content">
-                      <LoadingSpinner
-                        size="sm"
-                        className="text-white"
-                        text=""
-                      />
-                      <span>Deleting profile...</span>
-                    </span>
-                  ) : (
-                    <span className="dashboard-delete-content">
-                      <AlertTriangle
-                        className="dashboard-delete-icon"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {deleteConfirmOpen
-                          ? "Are you sure? Delete profile"
-                          : "Delete profile"}
-                      </span>
-                    </span>
-                  )}
-                </button>
-
-                {deleteConfirmOpen && (
-                  <p className="dashboard-delete-warning">
-                    This will delete any saved progress with tools and reading
-                    &amp; shopping history, etc.
+                  <HelpCircle />
+                </span>
+                <div>
+                  <h2 className={dashboardFeedbackStyles.title}>
+                    Help &amp; Site Feedback
+                  </h2>
+                  <p className={dashboardFeedbackStyles.subtitle}>
+                    Report an issue or request assistance
                   </p>
-                )}
-
-                {deleteError && (
-                  <p className="dashboard-delete-error">{deleteError}</p>
-                )}
+                </div>
               </div>
-            </div>
-          </aside>
+              <div className={dashboardFeedbackStyles.body}>
+                <form
+                  className={dashboardFeedbackStyles.field}
+                  onSubmit={event => {
+                    event.preventDefault();
+                    void handleFeedbackSubmit();
+                  }}
+                >
+                  <label htmlFor="dashboard-feedback" className="sr-only">
+                    Report an issue or request assistance
+                  </label>
+                  <textarea
+                    id="dashboard-feedback"
+                    className={dashboardFeedbackStyles.textarea}
+                    maxLength={500}
+                    value={feedbackMessage}
+                    onChange={event => setFeedbackMessage(event.target.value)}
+                    placeholder="Tell us how we can help."
+                  />
+                  <div className={dashboardFeedbackStyles.meta}>
+                    <span className={dashboardFeedbackStyles.count}>
+                      {feedbackMessage.length}/500
+                    </span>
+                    <button
+                      type="submit"
+                      className={dashboardFeedbackStyles.button}
+                      disabled={
+                        isSendingFeedback ||
+                        feedbackCooldown ||
+                        !feedbackMessage.trim()
+                      }
+                    >
+                      {isSendingFeedback ? (
+                        <span className="dashboard-delete-content">
+                          <LoadingSpinner
+                            size="sm"
+                            className="h-6 leading-none text-white"
+                            text=""
+                          />
+                          <span>Sending...</span>
+                        </span>
+                      ) : feedbackCooldown ? (
+                        <span className="dashboard-delete-content">
+                          <LoadingSpinner
+                            size="sm"
+                            className="h-6 leading-none text-white"
+                            text=""
+                          />
+                          <span>Please wait...</span>
+                        </span>
+                      ) : (
+                        <span className="dashboard-delete-content">
+                          <span>
+                            {feedbackConfirmOpen ? "Are you sure?" : "Send"}
+                          </span>
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                  {feedbackStatus && (
+                    <p
+                      className={dashboardFeedbackStyles.message}
+                      role="status"
+                    >
+                      {feedbackStatus}
+                    </p>
+                  )}
+                  {feedbackError && (
+                    <p className={dashboardFeedbackStyles.error} role="alert">
+                      {feedbackError}
+                    </p>
+                  )}
+                </form>
+              </div>
+            </aside>
+
+            <aside className="dashboard-settings-card">
+              <div className="dashboard-settings-heading">
+                <span className="dashboard-settings-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-7 h-7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9" />
+                    <path d="m18 15 4-4" />
+                    <path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" />
+                  </svg>
+                </span>
+                <div>
+                  <h2 className="dashboard-settings-title">Settings</h2>
+                  <p className="dashboard-settings-subtitle">
+                    Account controls
+                  </p>
+                </div>
+              </div>
+
+              <div className="dashboard-settings-body">
+                <div className="dashboard-settings-column dashboard-settings-column--danger">
+                  <button
+                    type="button"
+                    className="dashboard-delete-button"
+                    onClick={handleDeleteProfile}
+                    disabled={isDeleting || deleteCooldown}
+                  >
+                    {deleteCooldown ? (
+                      <span className="dashboard-delete-content">
+                        <LoadingSpinner
+                          size="sm"
+                          className="h-6 leading-none text-white"
+                          text=""
+                        />
+                        <span>Deleting profile...</span>
+                      </span>
+                    ) : (
+                      <span className="dashboard-delete-content">
+                        <AlertTriangle
+                          className="dashboard-delete-icon"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {deleteConfirmOpen
+                            ? "Are you sure? Delete profile"
+                            : "Delete profile"}
+                        </span>
+                      </span>
+                    )}
+                  </button>
+
+                  {deleteConfirmOpen && (
+                    <p className="dashboard-delete-warning">
+                      This will delete any saved progress with tools and reading
+                      &amp; shopping history, etc.
+                    </p>
+                  )}
+
+                  {deleteError && (
+                    <p className="dashboard-delete-error">{deleteError}</p>
+                  )}
+                </div>
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
     </main>
