@@ -1,9 +1,7 @@
-import ErrorTester from "../components/ErrorTester";
 import Greeting from "../components/Greeting";
 import BannerSection from "../components/BannerSection";
 import CustomBuildSection from "../components/CustomBuildSection";
 import HomePostsSection from "../components/posts/HomePostsSection";
-import FontStyleTest from "../components/FontStyleTest";
 
 // Renders the Home home-area UI.
 export default function Home() {
@@ -17,14 +15,6 @@ export default function Home() {
         <CustomBuildSection className="mt-8" />
 
         <HomePostsSection className="mt-12" />
-
-        <FontStyleTest className="mt-12" />
-
-        {process.env.NODE_ENV === "development" && (
-          <div className="mt-8">
-            <ErrorTester />
-          </div>
-        )}
       </div>
     </main>
   );

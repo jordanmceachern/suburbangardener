@@ -29,13 +29,13 @@ exports[`CustomBuildSection Component should match DOM snapshot 1`] = `
       class="flex flex-col sm:flex-row gap-4 justify-center"
     >
       <a
-        class="px-4 py-2 bg-tertiary-400 hover:bg-tertiary-500 text-neutral-950 rounded-md transition-colors"
+        class="px-4 py-2 bg-tertiary-400 hover:bg-tertiary-500 text-neutral-950 text-lg font-medium rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
         href="/tools"
       >
         Explore Tools
       </a>
       <a
-        class="px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white rounded-md transition-colors"
+        class="px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white text-lg font-medium rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
         href="/tools/irrigation"
       >
         Build Irrigation

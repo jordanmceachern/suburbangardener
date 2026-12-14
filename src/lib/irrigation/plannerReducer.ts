@@ -2,7 +2,7 @@
 import type {
   IrrigationPlan,
   PlannerSelection,
-  PointM,
+  Position,
   PipeEdge,
   PipeNode,
 } from "./types";
@@ -31,7 +31,7 @@ export type PlannerAction =
   | { type: "begin-connection"; nodeId: string }
   | { type: "cancel" }
   | { type: "add-node"; node: PipeNode }
-  | { type: "move-node"; nodeId: string; positionM: PointM }
+  | { type: "move-node"; nodeId: string; position: Position }
   | { type: "update-node"; node: PipeNode }
   | { type: "delete-node"; nodeId: string }
   | { type: "add-edge"; edge: PipeEdge }
@@ -53,6 +53,10 @@ export const createPlannerState = (
   connectingFrom: null,
 });
 
+/**
+ * Commits the next plan to the state, updating the past and future plans
+ * and trimming the past plans to the most recent 20.
+ */
 function commit(
   state: PlannerHistoryState,
   nextPlan: IrrigationPlan,
@@ -63,11 +67,15 @@ function commit(
     ...state,
     ...updates,
     present: nextPlan,
-    past: [...state.past, state.present].slice(-100),
+    past: [...state.past, state.present].slice(-20),
     future: [],
   };
 }
 
+/**
+ * Reducer function to handle state changes in the planner.
+ * It updates the state based on the given action type and payload.
+ */
 export function plannerReducer(
   state: PlannerHistoryState,
   action: PlannerAction
@@ -79,10 +87,11 @@ export function plannerReducer(
       return {
         ...state,
         mode: action.mode,
-        connectingFrom: action.mode === "connecting" ? state.connectingFrom : null,
+        connectingFrom:
+          action.mode === "connecting" ? state.connectingFrom : null,
       };
     case "begin-connection":
-      if (!state.present.nodes.some((node) => node.id === action.nodeId)) {
+      if (!state.present.nodes.some(node => node.id === action.nodeId)) {
         return state;
       }
       return {
@@ -99,7 +108,7 @@ export function plannerReducer(
         selection: null,
       };
     case "add-node":
-      if (state.present.nodes.some((node) => node.id === action.node.id)) {
+      if (state.present.nodes.some(node => node.id === action.node.id)) {
         return state;
       }
       return commit(
@@ -112,45 +121,44 @@ export function plannerReducer(
         }
       );
     case "move-node":
-      return commit(
-        state,
-        {
-          ...state.present,
-          nodes: state.present.nodes.map((node) =>
-            node.id === action.nodeId ? { ...node, positionM: action.positionM } : node
-          ),
-        }
-      );
+      return commit(state, {
+        ...state.present,
+        nodes: state.present.nodes.map(node =>
+          node.id === action.nodeId
+            ? { ...node, position: action.position }
+            : node
+        ),
+      });
     case "update-node": {
-      if (!state.present.nodes.some((node) => node.id === action.node.id)) {
+      if (!state.present.nodes.some(node => node.id === action.node.id)) {
         return state;
       }
       return commit(state, {
         ...state.present,
-        nodes: state.present.nodes.map((node) =>
+        nodes: state.present.nodes.map(node =>
           node.id === action.node.id ? action.node : node
         ),
       });
     }
     case "delete-node":
-      if (!state.present.nodes.some((node) => node.id === action.nodeId)) {
+      if (!state.present.nodes.some(node => node.id === action.nodeId)) {
         return state;
       }
       return commit(
         state,
         {
           ...state.present,
-          nodes: state.present.nodes.filter((node) => node.id !== action.nodeId),
+          nodes: state.present.nodes.filter(node => node.id !== action.nodeId),
           edges: state.present.edges.filter(
-            (edge) => edge.from !== action.nodeId && edge.to !== action.nodeId
+            edge => edge.from !== action.nodeId && edge.to !== action.nodeId
           ),
         },
         { selection: null, mode: "idle", connectingFrom: null }
       );
     case "add-edge": {
-      const nodeIds = new Set(state.present.nodes.map((node) => node.id));
+      const nodeIds = new Set(state.present.nodes.map(node => node.id));
       const duplicate = state.present.edges.some(
-        (edge) =>
+        edge =>
           (edge.from === action.edge.from && edge.to === action.edge.to) ||
           (edge.from === action.edge.to && edge.to === action.edge.from)
       );
@@ -159,7 +167,7 @@ export function plannerReducer(
         !nodeIds.has(action.edge.from) ||
         !nodeIds.has(action.edge.to) ||
         duplicate ||
-        state.present.edges.some((edge) => edge.id === action.edge.id)
+        state.present.edges.some(edge => edge.id === action.edge.id)
       ) {
         return state;
       }
@@ -174,12 +182,12 @@ export function plannerReducer(
       );
     }
     case "update-edge":
-      if (!state.present.edges.some((edge) => edge.id === action.edge.id)) {
+      if (!state.present.edges.some(edge => edge.id === action.edge.id)) {
         return state;
       }
       return commit(state, {
         ...state.present,
-        edges: state.present.edges.map((edge) =>
+        edges: state.present.edges.map(edge =>
           edge.id === action.edge.id ? action.edge : edge
         ),
       });
@@ -188,11 +196,12 @@ export function plannerReducer(
         state,
         {
           ...state.present,
-          edges: state.present.edges.filter((edge) => edge.id !== action.edgeId),
+          edges: state.present.edges.filter(edge => edge.id !== action.edgeId),
         },
         {
           selection:
-            state.selection?.kind === "edge" && state.selection.id === action.edgeId
+            state.selection?.kind === "edge" &&
+            state.selection.id === action.edgeId
               ? null
               : state.selection,
         }

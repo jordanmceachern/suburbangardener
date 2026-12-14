@@ -12,9 +12,14 @@ export interface GraphIndex {
   adjacentEdges: Map<string, PipeEdge[]>;
 }
 
+/**
+ * Builds an index of the graph represented by the irrigation plan,
+ * mapping node and edge IDs to their respective objects, and
+ * creating a mapping of adjacent edges for each node.
+ */
 export function buildGraphIndex(plan: IrrigationPlan): GraphIndex {
-  const nodesById = new Map(plan.nodes.map((node) => [node.id, node]));
-  const edgesById = new Map(plan.edges.map((edge) => [edge.id, edge]));
+  const nodesById = new Map(plan.nodes.map(node => [node.id, node]));
+  const edgesById = new Map(plan.edges.map(edge => [edge.id, edge]));
   const adjacentEdges = new Map<string, PipeEdge[]>();
 
   for (const edge of plan.edges) {
@@ -28,6 +33,10 @@ export function buildGraphIndex(plan: IrrigationPlan): GraphIndex {
   return { nodesById, edgesById, adjacentEdges };
 }
 
+/**
+ * Finds all node IDs connected to the given source node ID in the irrigation plan,
+ * using the graph index to traverse adjacent edges.
+ */
 export function findConnectedNodeIds(
   plan: IrrigationPlan,
   sourceId: string
@@ -49,6 +58,11 @@ export function findConnectedNodeIds(
   return visited;
 }
 
+/**
+ * Detects cycles in the irrigation plan by traversing the graph and
+ * identifying loops in the path. Returns an array of cycles, each
+ * represented as an array of node IDs.
+ */
 export function findCycles(plan: IrrigationPlan): string[][] {
   const { nodesById, adjacentEdges } = buildGraphIndex(plan);
   const active = new Set<string>();
@@ -57,6 +71,7 @@ export function findCycles(plan: IrrigationPlan): string[][] {
   const cycles: string[][] = [];
   const canonicalCycles = new Set<string>();
 
+  /** Records a discovered cycle once in a direction-independent form. */
   const addCycle = (fromIndex: number) => {
     const cycle = path.slice(fromIndex);
     const rotations = cycle.map((_, index) =>
@@ -73,6 +88,7 @@ export function findCycles(plan: IrrigationPlan): string[][] {
     }
   };
 
+  /** Traverses connected nodes with depth-first cycle detection. */
   const visit = (nodeId: string, parentId: string | null) => {
     visited.add(nodeId);
     active.add(nodeId);
@@ -99,9 +115,14 @@ export function findCycles(plan: IrrigationPlan): string[][] {
   return cycles;
 }
 
+/**
+ * Validates the irrigation plan by checking for errors such as dangling edges,
+ * self-edges, duplicate edges, and connectivity issues. Returns an array of
+ * diagnostics, each describing an issue found in the plan.
+ */
 export function validateGraph(plan: IrrigationPlan): GraphDiagnostic[] {
   const diagnostics: GraphDiagnostic[] = [];
-  const nodeIds = new Set(plan.nodes.map((node) => node.id));
+  const nodeIds = new Set(plan.nodes.map(node => node.id));
   const endpoints = new Set<string>();
 
   for (const edge of plan.edges) {
@@ -132,7 +153,7 @@ export function validateGraph(plan: IrrigationPlan): GraphDiagnostic[] {
     endpoints.add(key);
   }
 
-  const sources = plan.nodes.filter((node) => node.kind === "source");
+  const sources = plan.nodes.filter(node => node.kind === "source");
   if (sources.length === 0 && plan.nodes.length > 0) {
     diagnostics.push({
       code: "missing-source",

@@ -1,8 +1,9 @@
 export type NodeKind = "source" | "joint" | "head";
 
-export interface PointM {
-  xM: number;
-  yM: number;
+/** A plan coordinate expressed in metres. */
+export interface Position {
+  x: number;
+  y: number;
 }
 
 export interface ImagePointPx {
@@ -13,7 +14,8 @@ export interface ImagePointPx {
 interface BasePipeNode {
   id: string;
   label: string;
-  positionM: PointM;
+  /** Position on the plan, expressed in metres. */
+  position: Position;
 }
 
 export interface SourceNode extends BasePipeNode {
@@ -35,14 +37,15 @@ export interface PipeEdge {
   id: string;
   from: string;
   to: string;
-  diameterMm: number;
+  diameter: number;
   material: string;
 }
 
 export interface ImageCalibration {
   firstPointPx: ImagePointPx;
   secondPointPx: ImagePointPx;
-  knownDistanceM: number;
+  /** Real-world distance represented by the calibration points, in metres. */
+  knownDistance: number;
   metersPerPixel: number;
 }
 
@@ -56,10 +59,12 @@ export interface YardImageMetadata {
 export interface IrrigationPlan {
   schemaVersion: 1;
   name: string;
-  gridM: number;
-  fallbackBoundsM: {
-    widthM: number;
-    heightM: number;
+  /** Grid spacing in metres. */
+  grid: number;
+  /** Fallback plan dimensions in metres. */
+  fallbackBounds: {
+    width: number;
+    height: number;
   };
   yardImage: YardImageMetadata | null;
   nodes: PipeNode[];
@@ -67,9 +72,7 @@ export interface IrrigationPlan {
 }
 
 export type PlannerSelection =
-  | { kind: "node"; id: string }
-  | { kind: "edge"; id: string }
-  | null;
+  { kind: "node"; id: string } | { kind: "edge"; id: string } | null;
 
 export type GraphDiagnosticCode =
   | "dangling-edge"
@@ -88,11 +91,12 @@ export interface GraphDiagnostic {
   path?: string[];
 }
 
+/** Create an empty irrigation plan with default values. */
 export const createEmptyPlan = (): IrrigationPlan => ({
   schemaVersion: 1,
   name: "My irrigation plan",
-  gridM: 0.5,
-  fallbackBoundsM: { widthM: 18, heightM: 12 },
+  grid: 0.5,
+  fallbackBounds: { width: 18, height: 12 },
   yardImage: null,
   nodes: [],
   edges: [],

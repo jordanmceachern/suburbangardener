@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { uploadImageToCloudinary, validateImageUpload } from "@/lib/cloudinary";
 
+/** Checks whether an unknown form value can be handled as an uploaded file. */
 function isFileLike(value: unknown): value is Blob {
   return typeof Blob !== "undefined" && value instanceof Blob
     ? true
@@ -13,6 +14,7 @@ function isFileLike(value: unknown): value is Blob {
         typeof (value as { arrayBuffer?: unknown }).arrayBuffer === "function";
 }
 
+/** Validates and stores an authenticated user's irrigation yard image. */
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {

@@ -11,13 +11,13 @@ export const appLayout = {
 
 export const buttonStyles = {
   primary:
-    "px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white rounded-md transition-colors",
+    "px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white text-lg font-medium rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50",
   secondary:
-    "px-4 py-2 bg-secondary-500 hover:bg-secondary-600 text-white dark:bg-secondary-700 dark:hover:bg-secondary-800 rounded-md transition-colors",
+    "px-4 py-2 bg-secondary-500 hover:bg-secondary-600 text-white text-lg font-medium dark:bg-secondary-700 dark:hover:bg-secondary-800 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50",
   tertiary:
-    "px-4 py-2 bg-tertiary-400 hover:bg-tertiary-500 text-neutral-950 rounded-md transition-colors",
+    "px-4 py-2 bg-tertiary-400 hover:bg-tertiary-500 text-neutral-950 text-lg font-medium rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50",
   danger:
-    "px-4 py-2 text-white rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-70 bg-[#dc2626] hover:bg-[#b91c1c] dark:bg-[#7f1d1d] dark:hover:bg-[#5b1010]",
+    "px-4 py-2 text-white text-lg font-medium rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 bg-[#dc2626] hover:bg-[#b91c1c] dark:bg-[#7f1d1d] dark:hover:bg-[#5b1010]",
 } as const;
 
 export const navStyles = {
@@ -84,6 +84,12 @@ export const searchStyles = {
   selectedCategory: "truncate",
   dropdownItemInactive: "text-neutral-900",
   results: "text-base text-foreground-light dark:text-foreground-dark",
+  suggestions:
+    "absolute left-0 right-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-lg border border-primary-200 bg-white p-2 shadow-xl dark:border-secondary-600 dark:bg-secondary-800",
+  suggestion:
+    "block w-full rounded-md px-3 py-2 text-left text-base text-foreground-light hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-foreground-dark dark:hover:bg-secondary-700",
+  suggestionStatus:
+    "px-3 py-2 text-base text-foreground-light dark:text-foreground-dark",
 } as const;
 
 export const PostListStyles = {
@@ -577,18 +583,84 @@ export const toolsPageStyles = {
   ),
 } as const;
 
-export const irrigationButtonStyles = {
-  primary: cn(
-    buttonStyles.primary,
-    "text-base font-medium disabled:opacity-50"
+export const irrigationPageStyles = {
+  page: toolsPageStyles.page,
+  shell: "mx-auto max-w-[100rem] px-4 py-8 sm:px-6 lg:px-8",
+  header: "mb-6 max-w-3xl",
+  title:
+    "text-4xl font-bold tracking-tight text-foreground-light dark:text-foreground-dark sm:text-5xl",
+  intro: "mt-3 text-lg text-foreground-light dark:text-foreground-dark",
+  list: "mt-4 list-disc space-y-2 pl-6 text-lg text-foreground-light dark:text-foreground-dark",
+  link: "font-semibold underline hover:no-underline",
+} as const;
+
+export const irrigationPlannerStyles = {
+  shell: "space-y-5",
+  setupCard:
+    "space-y-5 rounded-2xl border border-primary-200 bg-primary-100/90 p-6 shadow-sm dark:border-secondary-700 dark:bg-secondary-800/90 lg:p-8",
+  setupGrid:
+    "grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-8",
+  copy: "mt-1 text-lg text-foreground-light dark:text-foreground-dark",
+  locationForm: "mt-0 flex flex-col gap-3",
+  dimensionForm: "flex flex-col items-start gap-3 lg:col-span-3",
+  dimensionFields: "grid w-full max-w-xl grid-cols-2 gap-3",
+  dimensionLabel:
+    "flex flex-col gap-1 text-lg font-medium text-foreground-light dark:text-foreground-dark",
+  dimensionInput: cn(PostFormStyles.input, "min-w-0"),
+  locationLabel:
+    "block text-lg font-semibold text-foreground-light dark:text-foreground-dark",
+  locationControls: "flex flex-col gap-2 sm:flex-row",
+  searchInput: cn(
+    PostFormStyles.input,
+    "min-w-0 flex-1 pr-11 [&::-webkit-search-cancel-button]:appearance-none"
   ),
-  secondary: cn(
-    buttonStyles.secondary,
-    "text-base font-medium disabled:opacity-50"
-  ),
-  tertiary: cn(
-    buttonStyles.tertiary,
-    "text-base font-medium disabled:opacity-50"
-  ),
-  danger: cn(buttonStyles.danger, "text-base font-medium"),
+  searchField: "relative min-w-0 flex-1",
+  searchClear:
+    "absolute inset-y-0 right-3 flex items-center text-foreground-light hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
+  suggestions:
+    "absolute left-0 right-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-lg border border-primary-200 bg-white p-2 shadow-xl dark:border-secondary-600 dark:bg-secondary-800",
+  suggestion:
+    "block w-full rounded-md px-3 py-2 text-left text-base text-foreground-light hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-foreground-dark dark:hover:bg-secondary-700",
+  suggestionStatus:
+    "px-3 py-2 text-base text-foreground-light dark:text-foreground-dark",
+  setupDivider:
+    "self-center text-xl font-semibold text-foreground-light dark:text-foreground-dark",
+  status: "mt-2 text-base text-foreground-light dark:text-foreground-dark",
+  muted: "mt-2 text-base text-foreground-light/80 dark:text-foreground-dark/80",
+  uploadColumn: "min-w-0",
+  uploadLabel: "block",
+  uploadLabelText:
+    "mb-3 block text-lg font-semibold text-foreground-light dark:text-foreground-dark",
+  uploadInput: PostFormStyles.input,
+  uploadActions: "mt-3 flex flex-wrap items-center gap-3",
+  startAction: "flex justify-center pt-2",
+  success: "text-base text-green-700 dark:text-green-300",
+  error: "mt-2 text-base text-red-700 dark:text-red-300",
+  calibrationCard: "mt-4 rounded-xl bg-primary-200 p-4 dark:bg-tertiary-900/60",
+  calibrationLayout: "flex flex-col gap-3 lg:flex-row lg:items-end",
+  calibrationCopy: "text-lg text-foreground-light dark:text-foreground-dark",
+  calibrationLabel: "text-lg text-foreground-light dark:text-foreground-dark",
+  calibrationNumber:
+    "w-28 rounded border border-primary-200 px-2 py-1 text-lg text-foreground-light dark:border-secondary-600 dark:bg-secondary-700 dark:text-foreground-dark",
+  actions: "flex flex-wrap gap-4",
+  tutorial:
+    "rounded-xl border border-tertiary-300 bg-tertiary-100 p-4 dark:border-tertiary-700 dark:bg-tertiary-900/60",
+  tutorialTitle:
+    "text-xl font-semibold text-foreground-light dark:text-foreground-dark",
+  tutorialList:
+    "mt-2 list-decimal space-y-1 pl-5 text-lg text-foreground-light dark:text-foreground-dark",
+  editorGrid: "grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]",
+  editorAside: "space-y-4",
+  editorCard:
+    "rounded-2xl border border-tertiary-300 bg-tertiary-100 p-4 dark:border-tertiary-700 dark:bg-tertiary-900/60",
+  editorTitle:
+    "text-xl font-semibold text-foreground-light dark:text-foreground-dark",
+  editorContent:
+    "mt-3 space-y-2 text-lg text-foreground-light dark:text-foreground-dark",
+  fieldLabel: "block",
+  fieldLabelText: "mb-1 block font-medium",
+  input: "irrigation-input",
+  hiddenLabel: "sr-only",
+  inlineGap: "ml-2",
+  inlineFieldLabel: "mr-2 font-medium",
 } as const;

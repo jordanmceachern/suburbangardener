@@ -2,47 +2,64 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { X } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { validateGraph } from "@/lib/irrigation/graph";
+import type { FormEvent } from "react";
 import {
   createPlannerState,
   plannerReducer,
   type PlannerMode,
 } from "@/lib/irrigation/plannerReducer";
-import type { ImagePointPx, PipeEdge, PipeNode, PointM } from "@/lib/irrigation/types";
+import type {
+  ImagePointPx,
+  PipeEdge,
+  PipeNode,
+  Position,
+} from "@/lib/irrigation/types";
 import { createEmptyPlan } from "@/lib/irrigation/types";
 import {
   createImageCalibration,
-  distanceM,
-  formatMetres,
-  getPlanBoundsM,
-  snapPointM,
+  feetToMetres,
+  getPlanBounds,
+  snapPoint,
 } from "@/lib/irrigation/units";
 import { validateImageUpload } from "@/lib/imageUpload";
 import { useAuth } from "@/lib/auth-nextauth";
-import { irrigationButtonStyles } from "@/lib/tailwind";
+import { buttonStyles, irrigationPlannerStyles } from "@/lib/tailwind";
 
-const IrrigationCanvas = dynamic(() => import("./IrrigationCanvas"), { ssr: false });
+const IrrigationCanvas = dynamic(() => import("./IrrigationCanvas"), {
+  ssr: false,
+});
 
+interface LocationSuggestion {
+  displayName: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** Creates a unique identifier for a planner entity. */
 const createId = (prefix: string) =>
   `${prefix}-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Date.now()}`;
 
+/** Converts a plan position in metres to image pixel coordinates. */
 function pointToImagePixel(
-  pointM: PointM,
-  boundsM: { widthM: number; heightM: number },
+  point: Position,
+  bounds: { width: number; height: number },
   widthPx: number,
   heightPx: number
 ): ImagePointPx {
   return {
-    xPx: (pointM.xM / boundsM.widthM) * widthPx,
-    yPx: (pointM.yM / boundsM.heightM) * heightPx,
+    xPx: (point.x / bounds.width) * widthPx,
+    yPx: (point.y / bounds.height) * heightPx,
   };
 }
 
+/** Generates the next sequential label for an equipment type. */
 function addCount(label: string, nodes: PipeNode[]) {
-  return `${label} ${nodes.filter((node) => node.label.startsWith(label)).length + 1}`;
+  return `${label} ${nodes.filter(node => node.label.startsWith(label)).length + 1}`;
 }
 
+/** Renders and coordinates the interactive irrigation planning workflow. */
 export default function IrrigationPlanner() {
   const [state, dispatch] = useReducer(plannerReducer, undefined, () =>
     createPlannerState(createEmptyPlan())
@@ -53,21 +70,45 @@ export default function IrrigationPlanner() {
   const [isSavingImage, setIsSavingImage] = useState(false);
   const [imageSaveError, setImageSaveError] = useState("");
   const [imageError, setImageError] = useState("");
-  const [calibrationPoints, setCalibrationPoints] = useState<PointM[]>([]);
-  const [knownDistanceM, setKnownDistanceM] = useState("5");
+  const [locationQuery, setLocationQuery] = useState("");
+  const [locationName, setLocationName] = useState("");
+  const [locationSuggestions, setLocationSuggestions] = useState<
+    LocationSuggestion[]
+  >([]);
+  const [selectedLocation, setSelectedLocation] =
+    useState<LocationSuggestion | null>(null);
+  const [areSuggestionsLoading, setAreSuggestionsLoading] = useState(false);
+  const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);
+  const [isFindingLocation, setIsFindingLocation] = useState(false);
+  const [locationError, setLocationError] = useState("");
+  const [yardWidthFeet, setYardWidthFeet] = useState("50");
+  const [yardLengthFeet, setYardLengthFeet] = useState("40");
+  const [dimensionError, setDimensionError] = useState("");
+  const [dimensionsTouched, setDimensionsTouched] = useState(false);
+  const [isRestarting, setIsRestarting] = useState(false);
+  const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
+  const [restartCooldown, setRestartCooldown] = useState(false);
+  const [isBuildStarted, setIsBuildStarted] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [calibrationPoints, setCalibrationPoints] = useState<Position[]>([]);
+  const [knownDistance, setKnownDistance] = useState("5");
   const [calibrationError, setCalibrationError] = useState("");
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const objectUrlRef = useRef<string | null>(null);
+  const restartLockRef = useRef(false);
+  const restartTimeoutRef = useRef<number | null>(null);
+  const suggestionIndexRef = useRef(0);
+  const locationRequestRef = useRef(0);
   const plan = state.present;
-  const boundsM = useMemo(() => getPlanBoundsM(plan), [plan]);
-  const diagnostics = useMemo(() => validateGraph(plan), [plan]);
+  const bounds = useMemo(() => getPlanBounds(plan), [plan]);
   const selectedNode =
     state.selection?.kind === "node"
-      ? plan.nodes.find((node) => node.id === state.selection?.id)
+      ? plan.nodes.find(node => node.id === state.selection?.id)
       : undefined;
   const selectedEdge =
     state.selection?.kind === "edge"
-      ? plan.edges.find((edge) => edge.id === state.selection?.id)
+      ? plan.edges.find(edge => edge.id === state.selection?.id)
       : undefined;
 
   useEffect(() => {
@@ -76,6 +117,58 @@ export default function IrrigationPlanner() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (restartTimeoutRef.current) {
+        window.clearTimeout(restartTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!restartConfirmOpen) return;
+    const timeoutId = window.setTimeout(
+      () => setRestartConfirmOpen(false),
+      15000
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [restartConfirmOpen]);
+
+  useEffect(() => {
+    const query = locationQuery.trim();
+    if (query.length < 3 || selectedLocation?.displayName === query) {
+      setLocationSuggestions([]);
+      setAreSuggestionsLoading(false);
+      return;
+    }
+
+    const requestId = ++locationRequestRef.current;
+    const timeoutId = window.setTimeout(async () => {
+      setAreSuggestionsLoading(true);
+      try {
+        const response = await fetch(
+          `/api/irrigation/location?query=${encodeURIComponent(query)}&suggestions=1`
+        );
+        const result = (await response.json()) as {
+          suggestions?: LocationSuggestion[];
+        };
+        if (requestId === locationRequestRef.current) {
+          setLocationSuggestions(response.ok ? (result.suggestions ?? []) : []);
+          setShowLocationSuggestions(true);
+        }
+      } catch {
+        if (requestId === locationRequestRef.current)
+          setLocationSuggestions([]);
+      } finally {
+        if (requestId === locationRequestRef.current)
+          setAreSuggestionsLoading(false);
+      }
+    }, 350);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [locationQuery, selectedLocation]);
+
+  /** Validates a selected image and initializes a fresh calibration workflow. */
   const selectFile = (file: File | undefined) => {
     const validationError = validateImageUpload(file);
     if (validationError) {
@@ -89,6 +182,7 @@ export default function IrrigationPlanner() {
       objectUrlRef.current = nextUrl;
       setImageUrl(nextUrl);
       setImageFile(file!);
+      setLocationName("");
       setSavedImageUrl(null);
       setImageSaveError("");
       setImageError("");
@@ -106,13 +200,17 @@ export default function IrrigationPlanner() {
     };
     preview.onerror = () => {
       URL.revokeObjectURL(nextUrl);
-      setImageError("The selected image could not be read. Try a PNG, JPG, or WebP image.");
+      setImageError(
+        "The selected image could not be read. Try a PNG, JPG, or WebP image."
+      );
     };
     preview.src = nextUrl;
   };
 
+  /** Changes the planner interaction mode. */
   const setMode = (mode: PlannerMode) => dispatch({ type: "set-mode", mode });
 
+  /** Uploads the selected yard image for authenticated persistence. */
   const saveImageToCloudinary = async () => {
     if (!isAuthenticated || !imageFile || isSavingImage) return;
 
@@ -125,35 +223,237 @@ export default function IrrigationPlanner() {
         method: "POST",
         body: formData,
       });
-      const result = (await response.json()) as { url?: string; error?: string };
+      const result = (await response.json()) as {
+        url?: string;
+        error?: string;
+      };
       if (!response.ok || !result.url) {
         throw new Error(result.error || "Unable to save the yard image.");
       }
       setSavedImageUrl(result.url);
     } catch (error) {
       setImageSaveError(
-        error instanceof Error ? error.message : "Unable to save the yard image."
+        error instanceof Error
+          ? error.message
+          : "Unable to save the yard image."
       );
     } finally {
       setIsSavingImage(false);
     }
   };
 
-  const placeAt = (pointM: PointM) => {
+  /** Looks up a location and prepares its satellite image as an automatically calibrated plan. */
+  const findLocation = async (event?: FormEvent<HTMLFormElement>) => {
+    event?.preventDefault();
+    if (!selectedLocation || isFindingLocation) return false;
+
+    setIsFindingLocation(true);
+    setLocationError("");
+    try {
+      const response = await fetch(
+        `/api/irrigation/location?query=${encodeURIComponent(selectedLocation.displayName)}`
+      );
+      const result = (await response.json()) as {
+        error?: string;
+        displayName?: string;
+        imageUrl?: string;
+        naturalWidthPx?: number;
+        naturalHeightPx?: number;
+        metersPerPixel?: number;
+      };
+      if (
+        !response.ok ||
+        !result.imageUrl ||
+        !result.naturalWidthPx ||
+        !result.naturalHeightPx ||
+        !result.metersPerPixel
+      ) {
+        throw new Error(result.error ?? "Unable to find that location.");
+      }
+
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+      const calibration = {
+        firstPointPx: { xPx: 0, yPx: result.naturalHeightPx / 2 },
+        secondPointPx: {
+          xPx: result.naturalWidthPx - 1,
+          yPx: result.naturalHeightPx / 2,
+        },
+        knownDistance: result.metersPerPixel * (result.naturalWidthPx - 1),
+        metersPerPixel: result.metersPerPixel,
+      };
+      setImageUrl(result.imageUrl);
+      setImageFile(null);
+      setSavedImageUrl(null);
+      setLocationName(result.displayName ?? locationQuery.trim());
+      setImageError("");
+      setCalibrationPoints([]);
+      dispatch({
+        type: "set-yard-image",
+        image: {
+          fileName: result.displayName ?? locationQuery.trim(),
+          naturalWidthPx: result.naturalWidthPx,
+          naturalHeightPx: result.naturalHeightPx,
+          calibration,
+        },
+      });
+      dispatch({ type: "set-mode", mode: "idle" });
+      return true;
+    } catch (error) {
+      setLocationError(
+        error instanceof Error ? error.message : "Unable to find that location."
+      );
+      return false;
+    } finally {
+      setIsFindingLocation(false);
+    }
+  };
+
+  /** Creates a calibrated blank plan using user-supplied yard dimensions in feet. */
+  const createPlanFromDimensions = (event?: FormEvent<HTMLFormElement>) => {
+    event?.preventDefault();
+    const widthFeet = Number(yardWidthFeet);
+    const lengthFeet = Number(yardLengthFeet);
+    if (
+      !Number.isFinite(widthFeet) ||
+      !Number.isFinite(lengthFeet) ||
+      widthFeet <= 0 ||
+      lengthFeet <= 0
+    ) {
+      setDimensionError("Width and length must be positive numbers.");
+      return false;
+    }
+
+    const width = feetToMetres(widthFeet);
+    const length = feetToMetres(lengthFeet);
+    const naturalWidthPx = 1000;
+    const naturalHeightPx = Math.max(
+      1,
+      Math.round(naturalWidthPx * (length / width))
+    );
+    const metersPerPixel = width / naturalWidthPx;
+    const blankImage = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${naturalWidthPx}" height="${naturalHeightPx}" viewBox="0 0 ${naturalWidthPx} ${naturalHeightPx}"><rect width="100%" height="100%" fill="#eef3e6"/></svg>`
+    )}`;
+    const calibration = {
+      firstPointPx: { xPx: 0, yPx: 0 },
+      secondPointPx: { xPx: naturalWidthPx, yPx: 0 },
+      knownDistance: width,
+      metersPerPixel,
+    };
+
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+    setDimensionError("");
+    setImageUrl(blankImage);
+    setImageFile(null);
+    setSavedImageUrl(null);
+    setLocationName("");
+    setCalibrationPoints([]);
+    setCalibrationError("");
+    dispatch({
+      type: "set-yard-image",
+      image: {
+        fileName: `${widthFeet} × ${lengthFeet} foot garden`,
+        naturalWidthPx,
+        naturalHeightPx,
+        calibration,
+      },
+    });
+    dispatch({ type: "set-mode", mode: "idle" });
+    return true;
+  };
+
+  /** Replaces the current equipment with one of two basic suggested layouts. */
+  const suggestLayout = () => {
+    if (!plan.yardImage) return;
+    const suggestion = suggestionIndexRef.current % 2;
+    suggestionIndexRef.current += 1;
+    const sourceId = createId("source");
+    const jointId = createId("joint");
+    const source: PipeNode = {
+      id: sourceId,
+      kind: "source",
+      label: "Water source",
+      position: snapPoint(
+        { x: bounds.width * 0.12, y: bounds.height * 0.5 },
+        plan.grid,
+        bounds
+      ),
+    };
+    const joint: PipeNode = {
+      id: jointId,
+      kind: "joint",
+      label: "Joint 1",
+      position: snapPoint(
+        { x: bounds.width * 0.42, y: bounds.height * 0.5 },
+        plan.grid,
+        bounds
+      ),
+    };
+    const headPositions =
+      suggestion === 0
+        ? [
+            { x: bounds.width * 0.72, y: bounds.height * 0.2 },
+            { x: bounds.width * 0.78, y: bounds.height * 0.5 },
+            { x: bounds.width * 0.72, y: bounds.height * 0.8 },
+          ]
+        : [
+            { x: bounds.width * 0.46, y: bounds.height * 0.2 },
+            { x: bounds.width * 0.78, y: bounds.height * 0.2 },
+            { x: bounds.width * 0.46, y: bounds.height * 0.8 },
+            { x: bounds.width * 0.78, y: bounds.height * 0.8 },
+          ];
+    const heads: PipeNode[] = headPositions.map((position, index) => ({
+      id: createId("head"),
+      kind: "head",
+      label: `Sprinkler ${index + 1}`,
+      demandLpm: 8,
+      position: snapPoint(position, plan.grid, bounds),
+    }));
+    const edges: PipeEdge[] = [
+      {
+        id: createId("pipe"),
+        from: sourceId,
+        to: jointId,
+        diameter: 25,
+        material: "PVC",
+      },
+      ...heads.map(head => ({
+        id: createId("pipe"),
+        from: jointId,
+        to: head.id,
+        diameter: 20,
+        material: "PVC",
+      })),
+    ];
+
+    dispatch({
+      type: "replace-plan",
+      plan: { ...plan, nodes: [source, joint, ...heads], edges },
+    });
+  };
+
+  /** Handles a background click according to the active placement or calibration mode. */
+  const placeAt = (point: Position) => {
     if (state.mode === "calibrating") {
-      setCalibrationPoints((points) => [...points.slice(-1), pointM]);
+      setCalibrationPoints(points => [...points.slice(-1), point]);
       setCalibrationError("");
       return;
     }
     if (state.mode === "placing-source") {
-      if (plan.nodes.some((node) => node.kind === "source")) return;
+      if (plan.nodes.some(node => node.kind === "source")) return;
       dispatch({
         type: "add-node",
         node: {
           id: createId("source"),
           kind: "source",
           label: "Water source",
-          positionM: snapPointM(pointM, plan.gridM, boundsM),
+          position: snapPoint(point, plan.grid, bounds),
         },
       });
       return;
@@ -165,7 +465,7 @@ export default function IrrigationPlanner() {
           id: createId("joint"),
           kind: "joint",
           label: addCount("Joint", plan.nodes),
-          positionM: snapPointM(pointM, plan.gridM, boundsM),
+          position: snapPoint(point, plan.grid, bounds),
         },
       });
       return;
@@ -178,32 +478,39 @@ export default function IrrigationPlanner() {
           kind: "head",
           label: addCount("Sprinkler", plan.nodes),
           demandLpm: 8,
-          positionM: snapPointM(pointM, plan.gridM, boundsM),
+          position: snapPoint(point, plan.grid, bounds),
         },
       });
     }
   };
 
+  /** Converts the selected points and known distance into image calibration metadata. */
   const completeCalibration = () => {
     const yardImage = plan.yardImage;
     if (!yardImage || calibrationPoints.length !== 2) {
-      setCalibrationError("Choose exactly two calibration points on the image.");
+      setCalibrationError(
+        "Choose exactly two calibration points on the image."
+      );
       return;
     }
     try {
       const first = pointToImagePixel(
         calibrationPoints[0],
-        plan.fallbackBoundsM,
+        plan.fallbackBounds,
         yardImage.naturalWidthPx,
         yardImage.naturalHeightPx
       );
       const second = pointToImagePixel(
         calibrationPoints[1],
-        plan.fallbackBoundsM,
+        plan.fallbackBounds,
         yardImage.naturalWidthPx,
         yardImage.naturalHeightPx
       );
-      const calibration = createImageCalibration(first, second, Number(knownDistanceM));
+      const calibration = createImageCalibration(
+        first,
+        second,
+        Number(knownDistance)
+      );
       dispatch({
         type: "set-yard-image",
         image: { ...yardImage, calibration },
@@ -212,21 +519,24 @@ export default function IrrigationPlanner() {
       setCalibrationPoints([]);
       setCalibrationError("");
     } catch (error) {
-      setCalibrationError(error instanceof Error ? error.message : "Calibration failed.");
+      setCalibrationError(
+        error instanceof Error ? error.message : "Calibration failed."
+      );
     }
   };
 
+  /** Connects the pending equipment node to the chosen destination node. */
   const connectTo = (nodeId: string) => {
     if (!state.connectingFrom || state.connectingFrom === nodeId) return;
     const edge: PipeEdge = {
       id: createId("pipe"),
       from: state.connectingFrom,
       to: nodeId,
-      diameterMm: 20,
+      diameter: 20,
       material: "PVC",
     };
     const exists = plan.edges.some(
-      (candidate) =>
+      candidate =>
         (candidate.from === edge.from && candidate.to === edge.to) ||
         (candidate.from === edge.to && candidate.to === edge.from)
     );
@@ -237,12 +547,7 @@ export default function IrrigationPlanner() {
     dispatch({ type: "add-edge", edge });
   };
 
-  const totalPipeLength = plan.edges.reduce((total, edge) => {
-    const from = plan.nodes.find((node) => node.id === edge.from);
-    const to = plan.nodes.find((node) => node.id === edge.to);
-    return from && to ? total + distanceM(from.positionM, to.positionM) : total;
-  }, 0);
-
+  /** Removes the currently selected node or pipe from the plan. */
   const deleteSelection = () => {
     if (!state.selection) return;
     if (state.selection.kind === "node") {
@@ -252,172 +557,664 @@ export default function IrrigationPlanner() {
     }
   };
 
+  /** Returns the planner to a clean garden-details entry state after a guarded confirmation. */
+  const restartBuild = () => {
+    if (restartLockRef.current || isRestarting || restartCooldown) return;
+
+    if (!restartConfirmOpen) {
+      setRestartConfirmOpen(true);
+      setRestartCooldown(true);
+      restartTimeoutRef.current = window.setTimeout(() => {
+        setRestartCooldown(false);
+      }, 5000);
+      return;
+    }
+
+    restartLockRef.current = true;
+    setIsRestarting(true);
+
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+    setImageUrl(null);
+    setImageFile(null);
+    setSavedImageUrl(null);
+    setImageSaveError("");
+    setImageError("");
+    setLocationQuery("");
+    setLocationName("");
+    setLocationError("");
+    setYardWidthFeet("50");
+    setYardLengthFeet("40");
+    setDimensionError("");
+    setShowTutorial(false);
+    setCalibrationPoints([]);
+    setKnownDistance("5");
+    setCalibrationError("");
+    setIsBuildStarted(false);
+    setRestartConfirmOpen(false);
+    suggestionIndexRef.current = 0;
+    dispatch({ type: "replace-plan", plan: createEmptyPlan() });
+
+    window.setTimeout(() => {
+      restartLockRef.current = false;
+      setIsRestarting(false);
+    }, 500);
+  };
+
+  /** Starts the build with the uploaded image, a validated address, or manual dimensions. */
+  const startBuild = async () => {
+    if (isStarting || isBuildStarted) return;
+    setIsStarting(true);
+    try {
+      let ready = imageFile !== null && plan.yardImage !== null;
+      if (!ready && selectedLocation) {
+        ready = await findLocation();
+      } else if (
+        !ready &&
+        dimensionsTouched &&
+        yardWidthFeet &&
+        yardLengthFeet
+      ) {
+        ready = createPlanFromDimensions();
+      }
+      if (ready) {
+        setIsBuildStarted(true);
+        setShowTutorial(false);
+      }
+    } finally {
+      setIsStarting(false);
+    }
+  };
+
+  const hasBaseImage = Boolean(imageUrl && plan.yardImage);
+  const isReadyToPlan = Boolean(hasBaseImage && plan.yardImage?.calibration);
+  const canStart = Boolean(
+    !isStarting &&
+    (imageFile ||
+      selectedLocation ||
+      (dimensionsTouched && yardWidthFeet && yardLengthFeet))
+  );
+
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl border border-stone-200 bg-white/90 p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900/90">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h2 className="text-2xl font-semibold text-stone-900 dark:text-stone-100">Yard plan</h2>
-            <p className="mt-1 max-w-2xl text-base text-stone-600 dark:text-stone-300">
-              Upload a yard sketch or aerial image, then set the scale with two points and a known distance.
-              The image stays in this browser session.
-            </p>
-          </div>
-          <label className="block">
-            <span className="mb-1 block text-base font-medium text-stone-700 dark:text-stone-200">Yard image</span>
-            <input
-              className="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100"
-              type="file"
-              accept="image/*"
-              onChange={(event) => selectFile(event.target.files?.[0])}
-            />
-          </label>
-        </div>
-        {imageFile && !isAuthLoading && isAuthenticated && (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
+    <div className={irrigationPlannerStyles.shell}>
+      <section className={irrigationPlannerStyles.setupCard}>
+        {!hasBaseImage && (
+          <>
+            <div className={irrigationPlannerStyles.setupGrid}>
+              <form
+                className={irrigationPlannerStyles.dimensionForm}
+                onSubmit={event => {
+                  event.preventDefault();
+                  void startBuild();
+                }}
+              >
+                <p className={irrigationPlannerStyles.locationLabel}>
+                  Enter your garden dimensions
+                </p>
+                <div className={irrigationPlannerStyles.dimensionFields}>
+                  <label className={irrigationPlannerStyles.dimensionLabel}>
+                    <span>Width (feet)</span>
+                    <input
+                      className={irrigationPlannerStyles.dimensionInput}
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      value={yardWidthFeet}
+                      onChange={event => {
+                        setYardWidthFeet(event.target.value);
+                        setDimensionsTouched(true);
+                      }}
+                      required
+                    />
+                  </label>
+                  <label className={irrigationPlannerStyles.dimensionLabel}>
+                    <span>Length (feet)</span>
+                    <input
+                      className={irrigationPlannerStyles.dimensionInput}
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      value={yardLengthFeet}
+                      onChange={event => {
+                        setYardLengthFeet(event.target.value);
+                        setDimensionsTouched(true);
+                      }}
+                      required
+                    />
+                  </label>
+                </div>
+                {dimensionError && (
+                  <p className={irrigationPlannerStyles.error} role="alert">
+                    {dimensionError}
+                  </p>
+                )}
+              </form>
+              <div>
+                <form
+                  className={irrigationPlannerStyles.locationForm}
+                  onSubmit={event => {
+                    event.preventDefault();
+                    void startBuild();
+                  }}
+                >
+                  <label
+                    className={irrigationPlannerStyles.locationLabel}
+                    htmlFor="irrigation-location"
+                  >
+                    Enter your garden location
+                  </label>
+                  <div className={irrigationPlannerStyles.locationControls}>
+                    <div className={irrigationPlannerStyles.searchField}>
+                      <input
+                        id="irrigation-location"
+                        className={irrigationPlannerStyles.searchInput}
+                        type="search"
+                        placeholder="Address, place, or postcode"
+                        value={locationQuery}
+                        onChange={event => {
+                          setLocationQuery(event.target.value);
+                          setSelectedLocation(null);
+                          setLocationError("");
+                          setShowLocationSuggestions(true);
+                        }}
+                        autoComplete="off"
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-expanded={
+                          showLocationSuggestions &&
+                          locationSuggestions.length > 0
+                        }
+                        aria-controls="irrigation-location-suggestions"
+                        onFocus={() => setShowLocationSuggestions(true)}
+                        onBlur={() => {
+                          window.setTimeout(() => {
+                            setShowLocationSuggestions(false);
+                            if (!selectedLocation) setLocationQuery("");
+                          }, 100);
+                        }}
+                      />
+                      {locationQuery && (
+                        <button
+                          type="button"
+                          className={irrigationPlannerStyles.searchClear}
+                          aria-label="Clear garden location"
+                          onClick={() => {
+                            setLocationQuery("");
+                            setLocationName("");
+                            setSelectedLocation(null);
+                            setLocationSuggestions([]);
+                            setShowLocationSuggestions(false);
+                          }}
+                        >
+                          <X aria-hidden="true" size={20} strokeWidth={2.5} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </form>
+                {locationName && (
+                  <p className={irrigationPlannerStyles.status}>
+                    Showing: {locationName}
+                  </p>
+                )}
+                {locationError && (
+                  <p className={irrigationPlannerStyles.error} role="alert">
+                    {locationError}
+                  </p>
+                )}
+                {showLocationSuggestions &&
+                  locationQuery.trim().length >= 3 && (
+                    <div
+                      id="irrigation-location-suggestions"
+                      className={irrigationPlannerStyles.suggestions}
+                      role="listbox"
+                    >
+                      {areSuggestionsLoading && (
+                        <p className={irrigationPlannerStyles.suggestionStatus}>
+                          Searching…
+                        </p>
+                      )}
+                      {!areSuggestionsLoading &&
+                        locationSuggestions.length === 0 && (
+                          <p
+                            className={irrigationPlannerStyles.suggestionStatus}
+                          >
+                            No complete addresses found.
+                          </p>
+                        )}
+                      {locationSuggestions.map(suggestion => (
+                        <button
+                          key={`${suggestion.latitude}-${suggestion.longitude}-${suggestion.displayName}`}
+                          type="button"
+                          className={irrigationPlannerStyles.suggestion}
+                          role="option"
+                          aria-selected={
+                            selectedLocation?.displayName ===
+                            suggestion.displayName
+                          }
+                          onMouseDown={event => event.preventDefault()}
+                          onClick={() => {
+                            setLocationQuery(suggestion.displayName);
+                            setSelectedLocation(suggestion);
+                            setLocationName(suggestion.displayName);
+                            setLocationSuggestions([]);
+                            setShowLocationSuggestions(false);
+                            setLocationError("");
+                          }}
+                        >
+                          {suggestion.displayName}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                <p className={irrigationPlannerStyles.muted}>
+                  Location search by OpenStreetMap Nominatim. Imagery © Esri and
+                  its contributors; availability and usage are subject to
+                  provider terms.
+                </p>
+              </div>
+              <div
+                className={irrigationPlannerStyles.setupDivider}
+                aria-hidden="true"
+              >
+                or
+              </div>
+              <div className={irrigationPlannerStyles.uploadColumn}>
+                <label className={irrigationPlannerStyles.uploadLabel}>
+                  <span className={irrigationPlannerStyles.uploadLabelText}>
+                    Upload an overhead image instead
+                  </span>
+                  <input
+                    className={irrigationPlannerStyles.uploadInput}
+                    type="file"
+                    accept="image/*"
+                    onChange={event => selectFile(event.target.files?.[0])}
+                  />
+                </label>
+                <p className={irrigationPlannerStyles.muted}>
+                  Uploaded images stay in this browser session unless you choose
+                  to save them.
+                </p>
+              </div>
+            </div>
+            {imageFile && !isAuthLoading && isAuthenticated && (
+              <div className={irrigationPlannerStyles.uploadActions}>
+                <button
+                  type="button"
+                  className={buttonStyles.secondary}
+                  disabled={isSavingImage}
+                  onClick={saveImageToCloudinary}
+                >
+                  {isSavingImage ? "Saving image…" : "Save image to Cloudinary"}
+                </button>
+                {savedImageUrl && (
+                  <span
+                    className={irrigationPlannerStyles.success}
+                    role="status"
+                  >
+                    Yard image saved.
+                  </span>
+                )}
+              </div>
+            )}
+            {imageFile && !isAuthLoading && !isAuthenticated && (
+              <p className={irrigationPlannerStyles.copy}>
+                Sign in to save your yard image to Cloudinary. Local planning
+                does not require an account.
+              </p>
+            )}
+            {imageSaveError && (
+              <p className={irrigationPlannerStyles.error} role="alert">
+                {imageSaveError}
+              </p>
+            )}
+            {imageError && (
+              <p className={irrigationPlannerStyles.error} role="alert">
+                {imageError}
+              </p>
+            )}
+            <div className={irrigationPlannerStyles.startAction}>
+              <button
+                type="button"
+                className={buttonStyles.primary}
+                disabled={!canStart}
+                onClick={() => void startBuild()}
+              >
+                {isStarting ? "Starting…" : "Start"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {hasBaseImage && imageFile && !isAuthLoading && isAuthenticated && (
+          <div className={irrigationPlannerStyles.uploadActions}>
             <button
               type="button"
-              className={irrigationButtonStyles.secondary}
+              className={buttonStyles.secondary}
               disabled={isSavingImage}
               onClick={saveImageToCloudinary}
             >
               {isSavingImage ? "Saving image…" : "Save image to Cloudinary"}
             </button>
             {savedImageUrl && (
-              <span className="text-base text-green-700 dark:text-green-300" role="status">
+              <span className={irrigationPlannerStyles.success} role="status">
                 Yard image saved.
               </span>
             )}
           </div>
         )}
-        {imageFile && !isAuthLoading && !isAuthenticated && (
-          <p className="mt-2 text-base text-stone-500 dark:text-stone-400">
-            Sign in to save your yard image to Cloudinary. Local planning does not require an account.
+
+        {hasBaseImage && imageFile && !isAuthLoading && !isAuthenticated && (
+          <p className={irrigationPlannerStyles.copy}>
+            Sign in to save your yard image to Cloudinary. Local planning does
+            not require an account.
           </p>
         )}
-        {imageSaveError && (
-          <p className="mt-2 text-base text-red-700 dark:text-red-300" role="alert">
+
+        {hasBaseImage && imageSaveError && (
+          <p className={irrigationPlannerStyles.error} role="alert">
             {imageSaveError}
           </p>
         )}
-        {imageError && <p className="mt-2 text-base text-red-700 dark:text-red-300" role="alert">{imageError}</p>}
 
-        {state.mode === "calibrating" && plan.yardImage && (
-          <div className="mt-4 rounded-xl bg-orange-50 p-4 dark:bg-orange-950/30">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-              <div className="text-base text-orange-950 dark:text-orange-100">
-                <strong>Step 1:</strong> Click the two ends of a known measurement on the image.
-                <span className="ml-2">Points selected: {calibrationPoints.length}/2</span>
+        {isBuildStarted && state.mode === "calibrating" && plan.yardImage && (
+          <div className={irrigationPlannerStyles.calibrationCard}>
+            <div className={irrigationPlannerStyles.calibrationLayout}>
+              <div className={irrigationPlannerStyles.calibrationCopy}>
+                <strong>Step 1:</strong> Click the two ends of a known
+                measurement on the image.
+                <span className={irrigationPlannerStyles.inlineGap}>
+                  Points selected: {calibrationPoints.length}/2
+                </span>
               </div>
-              <label className="text-base text-stone-700 dark:text-stone-200">
-                <span className="mr-2 font-medium">Known distance (m)</span>
+              <label className={irrigationPlannerStyles.calibrationLabel}>
+                <span className={irrigationPlannerStyles.inlineFieldLabel}>
+                  Known distance (m)
+                </span>
                 <input
-                  className="w-28 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
+                  className={irrigationPlannerStyles.calibrationNumber}
                   type="number"
                   min="0.01"
                   step="0.1"
-                  value={knownDistanceM}
-                  onChange={(event) => setKnownDistanceM(event.target.value)}
+                  value={knownDistance}
+                  onChange={event => setKnownDistance(event.target.value)}
                 />
               </label>
-              <button type="button" className={irrigationButtonStyles.primary} onClick={completeCalibration}>Apply scale</button>
-              <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setCalibrationPoints([])}>Reset points</button>
+              <button
+                type="button"
+                className={buttonStyles.primary}
+                onClick={completeCalibration}
+              >
+                Apply scale
+              </button>
+              <button
+                type="button"
+                className={buttonStyles.tertiary}
+                onClick={() => setCalibrationPoints([])}
+              >
+                Reset points
+              </button>
             </div>
-            {calibrationError && <p className="mt-2 text-base text-red-700 dark:text-red-300" role="alert">{calibrationError}</p>}
+            {calibrationError && (
+              <p className={irrigationPlannerStyles.error} role="alert">
+                {calibrationError}
+              </p>
+            )}
           </div>
         )}
-      </section>
 
-      <div className="flex flex-wrap gap-2" aria-label="Planner actions">
-        <button type="button" className={irrigationButtonStyles.primary} onClick={() => setMode("placing-source")} disabled={plan.nodes.some((node) => node.kind === "source")}>
-          Add water source
-        </button>
-        <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setMode("placing-joint")}>Add joint</button>
-        <button type="button" className={irrigationButtonStyles.tertiary} onClick={() => setMode("placing-head")}>Add sprinkler</button>
-        <button type="button" className={irrigationButtonStyles.tertiary} disabled={!selectedNode} onClick={() => selectedNode && dispatch({ type: "begin-connection", nodeId: selectedNode.id })}>
-          Connect from selected
-        </button>
-        <button type="button" className={irrigationButtonStyles.danger} disabled={!state.selection} onClick={deleteSelection}>Delete selected</button>
-        <button type="button" className={irrigationButtonStyles.secondary} onClick={() => dispatch({ type: "cancel" })}>Cancel mode</button>
-        <button type="button" className={irrigationButtonStyles.tertiary} disabled={state.past.length === 0} onClick={() => dispatch({ type: "undo" })}>Undo</button>
-        <button type="button" className={irrigationButtonStyles.tertiary} disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}>Redo</button>
-      </div>
+        {isBuildStarted && hasBaseImage && (
+          <div
+            className={irrigationPlannerStyles.actions}
+            aria-label="Suggested layouts and help"
+          >
+            <button
+              type="button"
+              className={buttonStyles.primary}
+              disabled={!hasBaseImage}
+              onClick={suggestLayout}
+            >
+              Autosuggest
+            </button>
+            <button
+              type="button"
+              className={buttonStyles.tertiary}
+              aria-expanded={showTutorial}
+              onClick={() => setShowTutorial(value => !value)}
+            >
+              Tutorial
+            </button>
+            <button
+              type="button"
+              className={buttonStyles.danger}
+              disabled={isRestarting || restartCooldown}
+              onClick={restartBuild}
+            >
+              {isRestarting
+                ? "Restarting…"
+                : restartConfirmOpen
+                  ? "Click again to confirm"
+                  : "Restart Build"}
+            </button>
+          </div>
+        )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <IrrigationCanvas
-          plan={plan}
-          imageUrl={imageUrl}
-          mode={state.mode}
-          selection={state.selection}
-          connectingFrom={state.connectingFrom}
-          calibrationPoints={calibrationPoints}
-          onBackgroundPoint={placeAt}
-          onMoveNode={(nodeId, positionM) => dispatch({ type: "move-node", nodeId, positionM })}
-          onSelectNode={(nodeId) => dispatch({ type: "select", selection: { kind: "node", id: nodeId } })}
-          onSelectEdge={(edgeId) => dispatch({ type: "select", selection: { kind: "edge", id: edgeId } })}
-          onConnectNode={connectTo}
-        />
-
-        <aside className="space-y-4">
-          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Plan summary</h2>
-              <span className="text-base font-semibold text-green-700 dark:text-green-300">{formatMetres(totalPipeLength)}</span>
-            </div>
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-base">
-              <div><dt className="text-stone-500 dark:text-stone-400">Equipment</dt><dd className="font-medium">{plan.nodes.length}</dd></div>
-              <div><dt className="text-stone-500 dark:text-stone-400">Pipes</dt><dd className="font-medium">{plan.edges.length}</dd></div>
-              <div><dt className="text-stone-500 dark:text-stone-400">Grid</dt><dd className="font-medium">{plan.gridM} m</dd></div>
-              <div><dt className="text-stone-500 dark:text-stone-400">Scale</dt><dd className="font-medium">{plan.yardImage?.calibration ? "Calibrated" : "Not set"}</dd></div>
-            </dl>
-            <p className="mt-3 text-base text-stone-500 dark:text-stone-400">Measurements are geometric only. No pressure, flow, or installation-compliance calculations are performed.</p>
+        {isBuildStarted && hasBaseImage && showTutorial && (
+          <section className={irrigationPlannerStyles.tutorial}>
+            <h2 className={irrigationPlannerStyles.tutorialTitle}>
+              Planner tutorial
+            </h2>
+            <ol className={irrigationPlannerStyles.tutorialList}>
+              <li>Find your garden by location or upload an overhead image.</li>
+              <li>
+                For an uploaded image, mark two points and enter their known
+                distance.
+              </li>
+              <li>
+                Add a water source, joints, and sprinkler heads, or start from
+                Autosuggest.
+              </li>
+              <li>
+                Select equipment, choose “Connect from selected,” and click the
+                next component.
+              </li>
+              <li>
+                Drag components to adjust the layout and use Undo or Redo while
+                planning.
+              </li>
+              <li>
+                Have an irrigation professional verify pressure, flow,
+                materials, and local installation requirements.
+              </li>
+            </ol>
           </section>
+        )}
 
-          {(selectedNode || selectedEdge) && (
-            <section className="rounded-2xl border border-purple-200 bg-purple-50 p-4 dark:border-purple-800 dark:bg-purple-950/30">
-              <h2 className="text-lg font-semibold text-purple-950 dark:text-purple-100">Selected {selectedNode ? selectedNode.kind : "pipe"}</h2>
-              {selectedNode && (
-                <div className="mt-3 space-y-2 text-base">
-                  <label className="block"><span className="mb-1 block font-medium">Label</span><input className="irrigation-input" value={selectedNode.label} onChange={(event) => dispatch({ type: "update-node", node: { ...selectedNode, label: event.target.value } })} /></label>
-                  <p>X {selectedNode.positionM.xM.toFixed(2)} m · Y {selectedNode.positionM.yM.toFixed(2)} m</p>
-                </div>
-              )}
-              {selectedEdge && (
-                <div className="mt-3 space-y-2 text-base">
-                  <label className="block"><span className="mb-1 block font-medium">Diameter (mm)</span><input className="irrigation-input" type="number" min="1" value={selectedEdge.diameterMm} onChange={(event) => dispatch({ type: "update-edge", edge: { ...selectedEdge, diameterMm: Math.max(1, Number(event.target.value)) } })} /></label>
-                  <p className="text-base text-purple-800 dark:text-purple-200">Material: {selectedEdge.material}</p>
-                </div>
-              )}
-            </section>
-          )}
-
-          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900">
-            <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Layout checks</h2>
-            {diagnostics.length === 0 ? (
-              <p className="mt-2 text-base text-green-700 dark:text-green-300">No graph issues found.</p>
-            ) : (
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-base text-amber-800 dark:text-amber-200">
-                {diagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${index}`}>{diagnostic.message}</li>)}
-              </ul>
+        {isBuildStarted && hasBaseImage && (
+          <>
+            {isReadyToPlan && (
+              <div
+                className={irrigationPlannerStyles.actions}
+                aria-label="Planner actions"
+              >
+                <button
+                  type="button"
+                  className={buttonStyles.primary}
+                  onClick={() => setMode("placing-source")}
+                  disabled={plan.nodes.some(node => node.kind === "source")}
+                >
+                  Add water source
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyles.tertiary}
+                  onClick={() => setMode("placing-joint")}
+                >
+                  Add joint
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyles.tertiary}
+                  onClick={() => setMode("placing-head")}
+                >
+                  Add sprinkler
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyles.tertiary}
+                  disabled={!selectedNode}
+                  onClick={() =>
+                    selectedNode &&
+                    dispatch({
+                      type: "begin-connection",
+                      nodeId: selectedNode.id,
+                    })
+                  }
+                >
+                  Connect from selected
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyles.danger}
+                  disabled={!state.selection}
+                  onClick={deleteSelection}
+                >
+                  Delete selected
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyles.secondary}
+                  onClick={() => dispatch({ type: "cancel" })}
+                >
+                  Cancel mode
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyles.tertiary}
+                  disabled={state.past.length === 0}
+                  onClick={() => dispatch({ type: "undo" })}
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyles.tertiary}
+                  disabled={state.future.length === 0}
+                  onClick={() => dispatch({ type: "redo" })}
+                >
+                  Redo
+                </button>
+              </div>
             )}
-          </section>
 
-          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-900">
-            <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Equipment</h2>
-            <ul className="mt-2 space-y-2">
-              {plan.nodes.map((node) => (
-                <li key={node.id}>
-                  <button type="button" className="irrigation-list-item" onClick={() => dispatch({ type: "select", selection: { kind: "node", id: node.id } })}>
-                    <span className="font-medium">{node.label}</span>
-                    <span className="text-base text-stone-500 dark:text-stone-400">{node.kind} · {node.positionM.xM.toFixed(1)}, {node.positionM.yM.toFixed(1)} m</span>
-                  </button>
-                </li>
-              ))}
-              {plan.nodes.length === 0 && <li className="text-base text-stone-500 dark:text-stone-400">No equipment placed yet.</li>}
-            </ul>
-          </section>
-        </aside>
-      </div>
+            <div
+              className={
+                selectedNode || selectedEdge
+                  ? irrigationPlannerStyles.editorGrid
+                  : ""
+              }
+            >
+              <IrrigationCanvas
+                plan={plan}
+                imageUrl={imageUrl}
+                mode={state.mode}
+                selection={state.selection}
+                connectingFrom={state.connectingFrom}
+                calibrationPoints={calibrationPoints}
+                onBackgroundPoint={placeAt}
+                onMoveNode={(nodeId, position) =>
+                  dispatch({ type: "move-node", nodeId, position })
+                }
+                onSelectNode={nodeId =>
+                  dispatch({
+                    type: "select",
+                    selection: { kind: "node", id: nodeId },
+                  })
+                }
+                onSelectEdge={edgeId =>
+                  dispatch({
+                    type: "select",
+                    selection: { kind: "edge", id: edgeId },
+                  })
+                }
+                onConnectNode={connectTo}
+              />
+
+              {(selectedNode || selectedEdge) && (
+                <aside className={irrigationPlannerStyles.editorAside}>
+                  <section className={irrigationPlannerStyles.editorCard}>
+                    <h2 className={irrigationPlannerStyles.editorTitle}>
+                      Selected {selectedNode ? selectedNode.kind : "pipe"}
+                    </h2>
+                    {selectedNode && (
+                      <div className={irrigationPlannerStyles.editorContent}>
+                        <label className={irrigationPlannerStyles.fieldLabel}>
+                          <span
+                            className={irrigationPlannerStyles.fieldLabelText}
+                          >
+                            Label
+                          </span>
+                          <input
+                            className={irrigationPlannerStyles.input}
+                            value={selectedNode.label}
+                            onChange={event =>
+                              dispatch({
+                                type: "update-node",
+                                node: {
+                                  ...selectedNode,
+                                  label: event.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <p>
+                          X {selectedNode.position.x.toFixed(2)} m · Y{" "}
+                          {selectedNode.position.y.toFixed(2)} m
+                        </p>
+                      </div>
+                    )}
+                    {selectedEdge && (
+                      <div className={irrigationPlannerStyles.editorContent}>
+                        <label className={irrigationPlannerStyles.fieldLabel}>
+                          <span
+                            className={irrigationPlannerStyles.fieldLabelText}
+                          >
+                            Diameter (mm)
+                          </span>
+                          <input
+                            className={irrigationPlannerStyles.input}
+                            type="number"
+                            min="1"
+                            value={selectedEdge.diameter}
+                            onChange={event =>
+                              dispatch({
+                                type: "update-edge",
+                                edge: {
+                                  ...selectedEdge,
+                                  diameter: Math.max(
+                                    1,
+                                    Number(event.target.value)
+                                  ),
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <p className={irrigationPlannerStyles.status}>
+                          Material: {selectedEdge.material}
+                        </p>
+                      </div>
+                    )}
+                  </section>
+                </aside>
+              )}
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }
