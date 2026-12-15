@@ -449,11 +449,11 @@ export const PostDetailStyles = {
     "mb-4 text-2xl font-bold text-foreground-light dark:text-foreground-dark",
   commentList: "space-y-6",
   commentItem:
-    "rounded-lg border border-tertiary-200 bg-tertiary-100 p-4 dark:border-slate-700 dark:bg-slate-500",
+    "rounded-lg border border-tertiary-200 bg-tertiary-100 p-4 dark:border-slate-400/60 dark:bg-slate-500",
   commentMeta: "mb-2 text-base text-foreground-light dark:text-foreground-dark",
   commentBody: "text-foreground-light dark:text-foreground-dark",
   commentComposer:
-    "mb-6 space-y-3 rounded-lg border border-tertiary-200 bg-tertiary-100 p-4 dark:border-slate-700 dark:bg-slate-500",
+    "mb-6 space-y-3 rounded-lg border border-tertiary-200 bg-tertiary-100 p-4 dark:border-slate-400/60 dark:bg-slate-500",
   textarea:
     "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100",
   actionRow: "flex justify-end",
@@ -647,6 +647,11 @@ export const irrigationPlannerStyles = {
   uploadInput: PostFormStyles.input,
   uploadActions: "mt-3 flex flex-wrap items-center gap-3",
   startAction: "flex justify-center pt-2",
+  buildActions: "flex flex-wrap items-center justify-end gap-3",
+  saveBuildButton: cn(
+    buttonStyles.primary,
+    "inline-flex items-center justify-center rounded-lg px-4 py-3 text-lg font-bold"
+  ),
   success: "text-base text-green-700 dark:text-green-300",
   error: "mt-2 text-base text-red-700 dark:text-red-300",
   calibrationCard: "mt-4 rounded-xl bg-primary-200 p-4 dark:bg-tertiary-900/60",
@@ -693,7 +698,7 @@ export const dashboardFeedbackStyles = {
   error: "text-base font-medium text-red-700 dark:text-red-300",
   button: cn(
     buttonStyles.primary,
-    "inline-flex h-12 min-h-12 items-center justify-center rounded-lg px-4 py-0 text-lg font-bold leading-none"
+    "inline-flex h-10 min-h-10 items-center justify-center rounded-lg px-4 py-0 text-lg font-bold leading-none"
   ),
   buttonContent:
     "inline-flex h-6 items-center justify-center gap-2 leading-none",

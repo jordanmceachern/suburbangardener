@@ -2,7 +2,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { X, AlertTriangle } from "lucide-react";
+import { X, AlertTriangle, Save } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/lib/irrigation/plannerReducer";
 import type {
   ImagePointPx,
+  IrrigationPlan,
   PipeEdge,
   PipeNode,
   Position,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/irrigation/units";
 import { validateImageUpload } from "@/lib/imageUpload";
 import { useAuth } from "@/lib/auth-nextauth";
+import LoadingSpinner from "@/components/LoadingSpinner";
 import {
   buttonStyles,
   cn,
@@ -40,6 +42,24 @@ interface LocationSuggestion {
   displayName: string;
   latitude: number;
   longitude: number;
+}
+
+/** Builds a plain, blank yard image as an SVG data URL. */
+const createBlankYardImageUrl = (widthPx: number, heightPx: number) =>
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${widthPx}" height="${heightPx}" viewBox="0 0 ${widthPx} ${heightPx}"><rect width="100%" height="100%" fill="#eef3e6"/></svg>`
+  )}`;
+
+/** Returns a base-image URL that stays valid across sessions, or null for local-only images. */
+function toStorableImageUrl(url: string | null): string | null {
+  if (!url) return null;
+  if (/^\/(?!\/)/.test(url)) return url;
+  if (!/^https?:\/\//i.test(url)) return null;
+  const parsed = new URL(url);
+  if (parsed.origin === window.location.origin) {
+    return `${parsed.pathname}${parsed.search}`;
+  }
+  return parsed.protocol === "https:" ? url : null;
 }
 
 /** Creates a unique identifier for a planner entity. */
@@ -65,7 +85,7 @@ function addCount(label: string, nodes: PipeNode[]) {
 }
 
 /** Renders and coordinates the interactive irrigation planning workflow. */
-export default function IrrigationPlanner() {
+export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
   const [state, dispatch] = useReducer(plannerReducer, undefined, () =>
     createPlannerState(createEmptyPlan())
   );
@@ -100,7 +120,22 @@ export default function IrrigationPlanner() {
   const [calibrationPoints, setCalibrationPoints] = useState<Position[]>([]);
   const [knownDistance, setKnownDistance] = useState("5");
   const [calibrationError, setCalibrationError] = useState("");
+  const [buildError, setBuildError] = useState("");
+  const [deleteBuildConfirmOpen, setDeleteBuildConfirmOpen] = useState(false);
+  const [deleteBuildCooldown, setDeleteBuildCooldown] = useState(false);
+  const [isDeletingBuild, setIsDeletingBuild] = useState(false);
+  const [deleteBuildError, setDeleteBuildError] = useState("");
+  const [isSavingBuild, setIsSavingBuild] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const deleteBuildTimeoutRef = useRef<number | null>(null);
+  const isDeletingBuildRef = useRef(false);
+  const buildIdRef = useRef<string | null>(null);
+  const loadedBuildIdRef = useRef<string | null>(null);
+  const lastSavedRef = useRef<{ plan: unknown; image: string | null } | null>(
+    null
+  );
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const objectUrlRef = useRef<string | null>(null);
   const restartLockRef = useRef(false);
   const restartTimeoutRef = useRef<number | null>(null);
@@ -116,6 +151,63 @@ export default function IrrigationPlanner() {
     state.selection?.kind === "edge"
       ? plan.edges.find(edge => edge.id === state.selection?.id)
       : undefined;
+
+  useEffect(() => {
+    if (!buildId || loadedBuildIdRef.current === buildId || isAuthLoading) {
+      return;
+    }
+    if (!isAuthenticated) {
+      setBuildError("Sign in to open your saved irrigation builds.");
+      return;
+    }
+
+    loadedBuildIdRef.current = buildId;
+    (async () => {
+      try {
+        const response = await fetch(
+          `/api/irrigation/builds/${encodeURIComponent(buildId)}`
+        );
+        const result = (await response.json()) as {
+          build?: { id: string; plan: IrrigationPlan; imageUrl: string | null };
+          error?: string;
+        };
+        if (!response.ok || !result.build) {
+          throw new Error(result.error ?? "Unable to open this build.");
+        }
+
+        const { plan: loadedPlan, imageUrl: loadedImageUrl } = result.build;
+        const yardImage = loadedPlan.yardImage;
+        if (!yardImage) throw new Error("This build has no garden image.");
+
+        if (objectUrlRef.current) {
+          URL.revokeObjectURL(objectUrlRef.current);
+          objectUrlRef.current = null;
+        }
+        buildIdRef.current = result.build.id;
+        lastSavedRef.current = {
+          plan: loadedPlan,
+          image: toStorableImageUrl(loadedImageUrl),
+        };
+        setImageUrl(
+          loadedImageUrl ??
+            createBlankYardImageUrl(
+              yardImage.naturalWidthPx,
+              yardImage.naturalHeightPx
+            )
+        );
+        setImageFile(null);
+        setSavedImageUrl(null);
+        setBuildError("");
+        dispatch({ type: "load-plan", plan: loadedPlan });
+        setIsBuildStarted(true);
+      } catch (error) {
+        loadedBuildIdRef.current = null;
+        setBuildError(
+          error instanceof Error ? error.message : "Unable to open this build."
+        );
+      }
+    })();
+  }, [buildId, isAuthenticated, isAuthLoading]);
 
   useEffect(() => {
     return () => {
@@ -377,9 +469,7 @@ export default function IrrigationPlanner() {
       Math.round(naturalWidthPx * (length / width))
     );
     const metersPerPixel = width / naturalWidthPx;
-    const blankImage = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${naturalWidthPx}" height="${naturalHeightPx}" viewBox="0 0 ${naturalWidthPx} ${naturalHeightPx}"><rect width="100%" height="100%" fill="#eef3e6"/></svg>`
-    )}`;
+    const blankImage = createBlankYardImageUrl(naturalWidthPx, naturalHeightPx);
     const calibration = {
       firstPointPx: { xPx: 0, yPx: 0 },
       secondPointPx: { xPx: naturalWidthPx, yPx: 0 },
@@ -599,22 +689,8 @@ export default function IrrigationPlanner() {
     }
   };
 
-  /** Returns the planner to a clean garden-details entry state after a guarded confirmation. */
-  const restartBuild = () => {
-    if (restartLockRef.current || isRestarting || restartCooldown) return;
-
-    if (!restartConfirmOpen) {
-      setRestartConfirmOpen(true);
-      setRestartCooldown(true);
-      restartTimeoutRef.current = window.setTimeout(() => {
-        setRestartCooldown(false);
-      }, 5000);
-      return;
-    }
-
-    restartLockRef.current = true;
-    setIsRestarting(true);
-
+  /** Clears all planner state back to the garden-details entry screen. */
+  const resetBuildState = () => {
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
@@ -635,13 +711,79 @@ export default function IrrigationPlanner() {
     setCalibrationError("");
     setIsBuildStarted(false);
     setRestartConfirmOpen(false);
+    setBuildError("");
+    buildIdRef.current = null;
+    lastSavedRef.current = null;
+    if (buildId) window.history.replaceState(null, "", "/tools/irrigation");
     suggestionIndexRef.current = 0;
     dispatch({ type: "replace-plan", plan: createEmptyPlan() });
+  };
+
+  /** Returns the planner to a clean garden-details entry state after a guarded confirmation. */
+  const restartBuild = () => {
+    if (restartLockRef.current || isRestarting || restartCooldown) return;
+
+    if (!restartConfirmOpen) {
+      setRestartConfirmOpen(true);
+      setRestartCooldown(true);
+      restartTimeoutRef.current = window.setTimeout(() => {
+        setRestartCooldown(false);
+      }, 5000);
+      return;
+    }
+
+    restartLockRef.current = true;
+    setIsRestarting(true);
+    resetBuildState();
 
     window.setTimeout(() => {
       restartLockRef.current = false;
       setIsRestarting(false);
     }, 500);
+  };
+
+  /** Permanently deletes the saved build after a second, confirming click. */
+  const deleteBuild = async () => {
+    if (isDeletingBuild || deleteBuildCooldown) return;
+
+    if (!deleteBuildConfirmOpen) {
+      setDeleteBuildConfirmOpen(true);
+      setDeleteBuildError("");
+      setDeleteBuildCooldown(true);
+      deleteBuildTimeoutRef.current = window.setTimeout(() => {
+        setDeleteBuildCooldown(false);
+      }, 5000);
+      return;
+    }
+
+    isDeletingBuildRef.current = true;
+    setIsDeletingBuild(true);
+    setDeleteBuildError("");
+    try {
+      await saveChainRef.current;
+      const id = buildIdRef.current;
+      if (id) {
+        const response = await fetch(
+          `/api/irrigation/builds/${encodeURIComponent(id)}`,
+          { method: "DELETE" }
+        );
+        if (!response.ok && response.status !== 404) {
+          const result = (await response.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(result.error ?? "Unable to delete this build.");
+        }
+      }
+      setDeleteBuildConfirmOpen(false);
+      resetBuildState();
+    } catch (error) {
+      setDeleteBuildError(
+        error instanceof Error ? error.message : "Unable to delete this build."
+      );
+    } finally {
+      isDeletingBuildRef.current = false;
+      setIsDeletingBuild(false);
+    }
   };
 
   /** Starts the build with the uploaded image, a validated address, or manual dimensions. */
@@ -661,6 +803,21 @@ export default function IrrigationPlanner() {
         ready = createPlanFromDimensions();
       }
       if (ready) {
+        const gardenWidth = Number(yardWidthFeet);
+        const gardenLength = Number(yardLengthFeet);
+        if (
+          dimensionsTouched &&
+          Number.isFinite(gardenWidth) &&
+          Number.isFinite(gardenLength) &&
+          gardenWidth > 0 &&
+          gardenLength > 0
+        ) {
+          dispatch({
+            type: "set-garden-size",
+            width: gardenWidth,
+            length: gardenLength,
+          });
+        }
         setIsBuildStarted(true);
         setShowTutorial(false);
       }
@@ -671,6 +828,112 @@ export default function IrrigationPlanner() {
 
   const hasBaseImage = Boolean(imageUrl && plan.yardImage);
   const isReadyToPlan = Boolean(hasBaseImage && plan.yardImage?.calibration);
+  const persistedImageUrl = toStorableImageUrl(savedImageUrl ?? imageUrl);
+
+  /** Queues a save of the build (create or update) and resolves true on success. */
+  const saveBuild = (planToSave: IrrigationPlan, image: string | null) => {
+    lastSavedRef.current = { plan: planToSave, image };
+    const body = JSON.stringify({ plan: planToSave, imageUrl: image });
+    const result = saveChainRef.current.then(async () => {
+      if (isDeletingBuildRef.current) return false;
+      try {
+        const id = buildIdRef.current;
+        const response = await fetch(
+          id
+            ? `/api/irrigation/builds/${encodeURIComponent(id)}`
+            : "/api/irrigation/builds",
+          {
+            method: id ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+          }
+        );
+        const saved = (await response.json()) as {
+          id?: string;
+          error?: string;
+        };
+        if (!response.ok) {
+          throw new Error(saved.error ?? "Unable to save your build.");
+        }
+        if (!id && saved.id) buildIdRef.current = saved.id;
+        setBuildError("");
+        return true;
+      } catch (error) {
+        lastSavedRef.current = null;
+        setBuildError(
+          error instanceof Error ? error.message : "Unable to save your build."
+        );
+        return false;
+      }
+    });
+    saveChainRef.current = result.then(() => undefined);
+    return result;
+  };
+
+  /** Saves the current build on demand instead of waiting for the autosave. */
+  const saveBuildNow = async () => {
+    if (isSavingBuild || !isReadyToPlan) return;
+    setIsSavingBuild(true);
+    setJustSaved(false);
+    const ok = await saveBuild(plan, persistedImageUrl);
+    setIsSavingBuild(false);
+    if (ok) setJustSaved(true);
+  };
+
+  useEffect(() => {
+    if (!justSaved) return;
+    const timeoutId = window.setTimeout(() => setJustSaved(false), 2500);
+    return () => window.clearTimeout(timeoutId);
+  }, [justSaved]);
+
+  // Autosaves the build for signed-in users once it has a calibrated garden;
+  // the first save happens immediately so the build exists right after Start.
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      !isBuildStarted ||
+      !isReadyToPlan ||
+      (lastSavedRef.current?.plan === plan &&
+        lastSavedRef.current.image === persistedImageUrl)
+    ) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(
+      () => {
+        if (isDeletingBuildRef.current) return;
+        if (
+          lastSavedRef.current?.plan === plan &&
+          lastSavedRef.current.image === persistedImageUrl
+        ) {
+          return;
+        }
+        void saveBuild(plan, persistedImageUrl);
+      },
+      buildIdRef.current ? 1500 : 0
+    );
+
+    return () => window.clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, persistedImageUrl, isAuthenticated, isBuildStarted, isReadyToPlan]);
+
+  useEffect(() => {
+    if (!deleteBuildConfirmOpen) return;
+    const timeoutId = window.setTimeout(
+      () => setDeleteBuildConfirmOpen(false),
+      15000
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [deleteBuildConfirmOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (deleteBuildTimeoutRef.current) {
+        window.clearTimeout(deleteBuildTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const canStart = Boolean(
     !isStarting &&
     (imageFile ||
@@ -680,6 +943,11 @@ export default function IrrigationPlanner() {
 
   return (
     <div className={irrigationPlannerStyles.shell}>
+      {buildError && (
+        <p className={irrigationPlannerStyles.error} role="alert">
+          {buildError}
+        </p>
+      )}
       <section className={irrigationPlannerStyles.setupCard}>
         {!hasBaseImage && (
           <>
@@ -1271,6 +1539,77 @@ export default function IrrigationPlanner() {
                 </aside>
               )}
             </div>
+
+            {isAuthenticated && (
+              <div className="dashboard-settings-column dashboard-settings-column--danger">
+                <div className={irrigationPlannerStyles.buildActions}>
+                  <button
+                    type="button"
+                    className={irrigationPlannerStyles.saveBuildButton}
+                    onClick={() => void saveBuildNow()}
+                    disabled={isSavingBuild || !isReadyToPlan}
+                  >
+                    {isSavingBuild ? (
+                      <span className="dashboard-delete-content">
+                        <LoadingSpinner
+                          size="sm"
+                          className="h-6 leading-none text-white"
+                          text=""
+                        />
+                        <span>Saving...</span>
+                      </span>
+                    ) : (
+                      <span className="dashboard-delete-content">
+                        <Save
+                          className="dashboard-delete-icon"
+                          aria-hidden="true"
+                        />
+                        <span>{justSaved ? "Saved" : "Save"}</span>
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="dashboard-delete-button !w-auto !font-normal"
+                    onClick={() => void deleteBuild()}
+                    disabled={isDeletingBuild || deleteBuildCooldown}
+                  >
+                    {deleteBuildCooldown ? (
+                      <span className="dashboard-delete-content">
+                        <LoadingSpinner
+                          size="sm"
+                          className="h-6 leading-none text-white"
+                          text=""
+                        />
+                        <span>Deleting build...</span>
+                      </span>
+                    ) : (
+                      <span className="dashboard-delete-content">
+                        <AlertTriangle
+                          className="dashboard-delete-icon"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {deleteBuildConfirmOpen
+                            ? "Are you sure? Delete build"
+                            : "Delete build"}
+                        </span>
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {deleteBuildConfirmOpen && (
+                  <p className="dashboard-delete-warning">
+                    This will permanently delete this saved build.
+                  </p>
+                )}
+
+                {deleteBuildError && (
+                  <p className="dashboard-delete-error">{deleteBuildError}</p>
+                )}
+              </div>
+            )}
           </>
         )}
       </section>

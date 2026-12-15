@@ -38,7 +38,9 @@ export type PlannerAction =
   | { type: "update-edge"; edge: PipeEdge }
   | { type: "delete-edge"; edgeId: string }
   | { type: "set-yard-image"; image: IrrigationPlan["yardImage"] }
+  | { type: "set-garden-size"; width: number; length: number }
   | { type: "replace-plan"; plan: IrrigationPlan }
+  | { type: "load-plan"; plan: IrrigationPlan }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -212,6 +214,22 @@ export function plannerReducer(
         { ...state.present, yardImage: action.image },
         { selection: null, mode: action.image ? "calibrating" : "idle" }
       );
+    case "set-garden-size": {
+      const yardImage = state.present.yardImage;
+      if (!yardImage) return state;
+      return {
+        ...state,
+        present: {
+          ...state.present,
+          yardImage: {
+            ...yardImage,
+            gardenSizeFeet: { width: action.width, length: action.length },
+          },
+        },
+      };
+    }
+    case "load-plan":
+      return createPlannerState(action.plan);
     case "replace-plan":
       return commit(state, action.plan, {
         selection: null,

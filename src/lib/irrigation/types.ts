@@ -54,6 +54,8 @@ export interface YardImageMetadata {
   naturalWidthPx: number;
   naturalHeightPx: number;
   calibration: ImageCalibration | null;
+  /** Overall garden size entered by the user, in feet. */
+  gardenSizeFeet?: { width: number; length: number };
 }
 
 export interface IrrigationPlan {

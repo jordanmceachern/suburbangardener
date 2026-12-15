@@ -12,7 +12,14 @@ export const metadata: Metadata = {
 };
 
 /** Renders the custom irrigation planner tool page. */
-export default function IrrigationPlannerPage() {
+export default function IrrigationPlannerPage({
+  searchParams,
+}: {
+  searchParams?: { build?: string | string[] };
+}) {
+  const buildId =
+    typeof searchParams?.build === "string" ? searchParams.build : undefined;
+
   return (
     <main className={irrigationPageStyles.page}>
       <div className={irrigationPageStyles.shell}>
@@ -54,7 +61,7 @@ export default function IrrigationPlannerPage() {
             </li>
           </ul>
         </header>
-        <IrrigationPlanner />
+        <IrrigationPlanner buildId={buildId} />
       </div>
     </main>
   );

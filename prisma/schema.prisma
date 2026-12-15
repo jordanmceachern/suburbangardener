@@ -25,8 +25,24 @@ model User {
   tutorialComments         TutorialComment[]
   votes                    Vote[]
   tutorialCommentVotes     TutorialCommentVote[]
+  irrigationBuilds         IrrigationBuild[]
 
   @@index([email])
+}
+
+model IrrigationBuild {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  widthFeet  Float    @map("width_feet")
+  lengthFeet Float    @map("length_feet")
+  plan       Json
+  imageUrl   String?  @map("image_url")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@map("irrigation_builds")
 }
 
 model UserProfile {

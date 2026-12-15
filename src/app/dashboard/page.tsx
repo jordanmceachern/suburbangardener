@@ -2,13 +2,23 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { Droplets } from "lucide-react";
 import { HelpCircle } from "lucide-react";
+import { Send } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../lib/auth-nextauth";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import Link from "next/link";
 import { dashboardFeedbackStyles } from "@/lib/tailwind";
+import { formatBuildDimensions } from "@/lib/irrigation/builds";
+
+interface DashboardBuild {
+  id: string;
+  widthFeet: number;
+  lengthFeet: number;
+  updatedAt: string;
+}
 
 interface DashboardPost {
   id: string;
@@ -30,6 +40,9 @@ export default function DashboardPage() {
   const [myPosts, setMyPosts] = useState<DashboardPost[]>([]);
   const [myPostsLoading, setMyPostsLoading] = useState(true);
   const [myPostsError, setMyPostsError] = useState("");
+  const [myBuilds, setMyBuilds] = useState<DashboardBuild[]>([]);
+  const [myBuildsLoading, setMyBuildsLoading] = useState(true);
+  const [myBuildsError, setMyBuildsError] = useState("");
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const [feedbackStatus, setFeedbackStatus] = useState("");
   const [feedbackError, setFeedbackError] = useState("");
@@ -213,6 +226,53 @@ export default function DashboardPage() {
     }
   };
 
+  // Fetches the current user's irrigation builds for the dashboard.
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    let isActive = true;
+
+    async function loadMyBuilds() {
+      try {
+        setMyBuildsLoading(true);
+        setMyBuildsError("");
+
+        const response = await fetch("/api/irrigation/builds");
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || "Unable to load your irrigation builds."
+          );
+        }
+
+        if (isActive) {
+          setMyBuilds(Array.isArray(data.builds) ? data.builds : []);
+        }
+      } catch (error) {
+        if (isActive) {
+          setMyBuildsError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your irrigation builds."
+          );
+        }
+      } finally {
+        if (isActive) {
+          setMyBuildsLoading(false);
+        }
+      }
+    }
+
+    loadMyBuilds();
+
+    return () => {
+      isActive = false;
+    };
+  }, [user]);
+
   // Fetches the current user's posts for the dashboard.
   useEffect(() => {
     if (!user) {
@@ -330,63 +390,122 @@ export default function DashboardPage() {
 
       <div className="dashboard-content">
         <div className="dashboard-layout">
-          <aside className="dashboard-settings-card">
-            <div className="dashboard-settings-heading">
-              <span className="dashboard-settings-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-7 h-7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <path d="M14 2v6h6" />
-                  <path d="M8 13h8M8 17h8M8 9h2" />
-                </svg>
-              </span>
-              <div>
-                <h2 className="dashboard-settings-title">My Posts</h2>
+          <div className="space-y-8">
+            <aside className="dashboard-settings-card">
+              <div className="dashboard-settings-heading">
+                <span className="dashboard-settings-icon" aria-hidden="true">
+                  <Droplets className="w-7 h-7" />
+                </span>
+                <div>
+                  <h2 className="dashboard-settings-title">
+                    My Irrigation Builds
+                  </h2>
+                </div>
               </div>
-            </div>
 
-            <div className="dashboard-settings-body">
-              <div className="dashboard-posts-list">
-                {myPostsLoading ? (
-                  <div className="dashboard-posts-loading">
-                    <LoadingSpinner className="text-neutral-900 dark:text-white" />
-                  </div>
-                ) : myPostsError ? (
-                  <p className="dashboard-posts-error">{myPostsError}</p>
-                ) : myPosts.length === 0 ? (
-                  <p className="dashboard-posts-empty">
-                    You haven&apos;t created any posts yet.
-                  </p>
-                ) : (
-                  <ol reversed className="dashboard-posts">
-                    {myPosts.map(post => (
-                      <li key={post.id} className="dashboard-post-item">
-                        <Link
-                          href={`/posts/${post.slug}`}
-                          className="dashboard-post-link"
-                        >
-                          <h3 className="dashboard-post-title">{post.title}</h3>
-                          <time
-                            dateTime={post.publishedDate}
-                            className="dashboard-post-date"
+              <div className="dashboard-settings-body">
+                <div className="dashboard-posts-list">
+                  {myBuildsLoading ? (
+                    <div className="dashboard-posts-loading">
+                      <LoadingSpinner className="text-neutral-900 dark:text-white" />
+                    </div>
+                  ) : myBuildsError ? (
+                    <p className="dashboard-posts-error">{myBuildsError}</p>
+                  ) : myBuilds.length === 0 ? (
+                    <p className="dashboard-posts-empty">
+                      You do not have any saved builds yet.
+                    </p>
+                  ) : (
+                    <ol className="dashboard-posts">
+                      {myBuilds.map(build => (
+                        <li key={build.id} className="dashboard-post-item">
+                          <Link
+                            href={`/tools/irrigation?build=${encodeURIComponent(build.id)}`}
+                            className="dashboard-post-link"
                           >
-                            {new Date(post.publishedDate).toLocaleDateString()}
-                          </time>
-                        </Link>
-                      </li>
-                    ))}
-                  </ol>
-                )}
+                            <h3 className="dashboard-post-title">
+                              {formatBuildDimensions(
+                                build.widthFeet,
+                                build.lengthFeet
+                              )}
+                            </h3>
+                            <time
+                              dateTime={build.updatedAt}
+                              className="dashboard-post-date"
+                            >
+                              {new Date(build.updatedAt).toLocaleDateString()}
+                            </time>
+                          </Link>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
               </div>
-            </div>
-          </aside>
+            </aside>
+
+            <aside className="dashboard-settings-card">
+              <div className="dashboard-settings-heading">
+                <span className="dashboard-settings-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-7 h-7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <path d="M14 2v6h6" />
+                    <path d="M8 13h8M8 17h8M8 9h2" />
+                  </svg>
+                </span>
+                <div>
+                  <h2 className="dashboard-settings-title">My Posts</h2>
+                </div>
+              </div>
+
+              <div className="dashboard-settings-body">
+                <div className="dashboard-posts-list">
+                  {myPostsLoading ? (
+                    <div className="dashboard-posts-loading">
+                      <LoadingSpinner className="text-neutral-900 dark:text-white" />
+                    </div>
+                  ) : myPostsError ? (
+                    <p className="dashboard-posts-error">{myPostsError}</p>
+                  ) : myPosts.length === 0 ? (
+                    <p className="dashboard-posts-empty">
+                      You haven&apos;t created any posts yet.
+                    </p>
+                  ) : (
+                    <ol reversed className="dashboard-posts">
+                      {myPosts.map(post => (
+                        <li key={post.id} className="dashboard-post-item">
+                          <Link
+                            href={`/posts/${post.slug}`}
+                            className="dashboard-post-link"
+                          >
+                            <h3 className="dashboard-post-title">
+                              {post.title}
+                            </h3>
+                            <time
+                              dateTime={post.publishedDate}
+                              className="dashboard-post-date"
+                            >
+                              {new Date(
+                                post.publishedDate
+                              ).toLocaleDateString()}
+                            </time>
+                          </Link>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              </div>
+            </aside>
+          </div>
 
           <div className="space-y-8">
             <aside className={dashboardFeedbackStyles.card}>
@@ -458,6 +577,10 @@ export default function DashboardPage() {
                         </span>
                       ) : (
                         <span className="dashboard-delete-content">
+                          <Send
+                            className="dashboard-delete-icon"
+                            aria-hidden="true"
+                          />
                           <span>
                             {feedbackConfirmOpen ? "Are you sure?" : "Send"}
                           </span>
