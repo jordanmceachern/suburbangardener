@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import IrrigationPlanner from "@/components/irrigation/IrrigationPlanner";
 import Link from "next/link";
+import { AlertTriangle } from "lucide-react";
 import { irrigationPageStyles } from "@/lib/tailwind";
 
 export const metadata: Metadata = {
@@ -20,6 +21,10 @@ export default function IrrigationPlannerPage() {
             Custom Irrigation Builder
           </h1>
           <p className={irrigationPageStyles.intro}>
+            <AlertTriangle
+              className={irrigationPageStyles.introIcon}
+              aria-hidden="true"
+            />
             Note: If you do not need a custom-built irrigation system with a
             specific layout, check out our complete pre-designed irrigation
             packages in the{" "}
@@ -29,9 +34,9 @@ export default function IrrigationPlannerPage() {
             .
           </p>
           <p className={irrigationPageStyles.intro}>
-            Otherwise, please provide the dimensions of your garden and either
-            enter its location or upload an overhead image of it, then proceed
-            with one of the following options:
+            Otherwise, please provide the dimensions of your garden below and
+            either enter its location or upload an overhead image of it, then
+            proceed with one of the following options:
           </p>
           <ul className={irrigationPageStyles.list}>
             <li>

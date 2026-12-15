@@ -590,8 +590,17 @@ export const irrigationPageStyles = {
   title:
     "text-4xl font-bold tracking-tight text-foreground-light dark:text-foreground-dark sm:text-5xl",
   intro: "mt-3 text-lg text-foreground-light dark:text-foreground-dark",
+  introIcon: "relative -top-px mr-1 inline-block h-5 w-5",
   list: "mt-4 list-disc space-y-2 pl-6 text-lg text-foreground-light dark:text-foreground-dark",
   link: "font-semibold underline hover:no-underline",
+} as const;
+
+export const irrigationCanvasStyles = {
+  toolbar: "mb-2 flex flex-wrap items-center justify-between gap-2",
+  instructions: "text-base text-foreground-light dark:text-foreground-dark",
+  controls: "flex gap-2",
+  shell:
+    "overflow-hidden rounded-2xl border border-primary-200 bg-primary-100 shadow-inner dark:border-secondary-700 dark:bg-secondary-900",
 } as const;
 
 export const irrigationPlannerStyles = {
@@ -599,30 +608,34 @@ export const irrigationPlannerStyles = {
   setupCard:
     "space-y-5 rounded-2xl border border-primary-200 bg-primary-100/90 p-6 shadow-sm dark:border-secondary-700 dark:bg-secondary-800/90 lg:p-8",
   setupGrid:
-    "grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-8",
+    "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-8",
   copy: "mt-1 text-lg text-foreground-light dark:text-foreground-dark",
   locationForm: "mt-0 flex flex-col gap-3",
   dimensionForm: "flex flex-col items-start gap-3 lg:col-span-3",
-  dimensionFields: "grid w-full max-w-xl grid-cols-2 gap-3",
+  dimensionFields: "!mt-2 flex flex-wrap gap-6",
   dimensionLabel:
     "flex flex-col gap-1 text-lg font-medium text-foreground-light dark:text-foreground-dark",
-  dimensionInput: cn(PostFormStyles.input, "min-w-0"),
+  dimensionInput: cn(PostFormStyles.input, "!w-24 min-w-0 !px-3"),
   locationLabel:
     "block text-lg font-semibold text-foreground-light dark:text-foreground-dark",
+  dimensionHeading:
+    "!mt-8 block text-lg font-semibold text-foreground-light dark:text-foreground-dark",
   locationControls: "flex flex-col gap-2 sm:flex-row",
   searchInput: cn(
     PostFormStyles.input,
     "min-w-0 flex-1 pr-11 [&::-webkit-search-cancel-button]:appearance-none"
   ),
   searchField: "relative min-w-0 flex-1",
+  locationMessage: "min-h-8",
   searchClear:
     "absolute inset-y-0 right-3 flex items-center text-foreground-light hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
   suggestions:
     "absolute left-0 right-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-lg border border-primary-200 bg-white p-2 shadow-xl dark:border-secondary-600 dark:bg-secondary-800",
   suggestion:
     "block w-full rounded-md px-3 py-2 text-left text-base text-foreground-light hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-foreground-dark dark:hover:bg-secondary-700",
+  suggestionActive: "bg-primary-100 dark:bg-secondary-700",
   suggestionStatus:
-    "px-3 py-2 text-base text-foreground-light dark:text-foreground-dark",
+    "px-3 py-2 text-base text-foreground-light empty:p-0 dark:text-foreground-dark",
   setupDivider:
     "self-center text-xl font-semibold text-foreground-light dark:text-foreground-dark",
   status: "mt-2 text-base text-foreground-light dark:text-foreground-dark",

@@ -2,9 +2,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { X } from "lucide-react";
+import { X, AlertTriangle } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import {
   createPlannerState,
   plannerReducer,
@@ -25,7 +25,12 @@ import {
 } from "@/lib/irrigation/units";
 import { validateImageUpload } from "@/lib/imageUpload";
 import { useAuth } from "@/lib/auth-nextauth";
-import { buttonStyles, irrigationPlannerStyles } from "@/lib/tailwind";
+import {
+  buttonStyles,
+  cn,
+  irrigationPageStyles,
+  irrigationPlannerStyles,
+} from "@/lib/tailwind";
 
 const IrrigationCanvas = dynamic(() => import("./IrrigationCanvas"), {
   ssr: false,
@@ -71,13 +76,14 @@ export default function IrrigationPlanner() {
   const [imageSaveError, setImageSaveError] = useState("");
   const [imageError, setImageError] = useState("");
   const [locationQuery, setLocationQuery] = useState("");
-  const [locationName, setLocationName] = useState("");
   const [locationSuggestions, setLocationSuggestions] = useState<
     LocationSuggestion[]
   >([]);
   const [selectedLocation, setSelectedLocation] =
     useState<LocationSuggestion | null>(null);
   const [areSuggestionsLoading, setAreSuggestionsLoading] = useState(false);
+  const [suggestionsFailed, setSuggestionsFailed] = useState(false);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);
   const [isFindingLocation, setIsFindingLocation] = useState(false);
   const [locationError, setLocationError] = useState("");
@@ -138,6 +144,7 @@ export default function IrrigationPlanner() {
     const query = locationQuery.trim();
     if (query.length < 3 || selectedLocation?.displayName === query) {
       setLocationSuggestions([]);
+      setSuggestionsFailed(false);
       setAreSuggestionsLoading(false);
       return;
     }
@@ -147,18 +154,22 @@ export default function IrrigationPlanner() {
       setAreSuggestionsLoading(true);
       try {
         const response = await fetch(
-          `/api/irrigation/location?query=${encodeURIComponent(query)}&suggestions=1`
+          `/api/irrigation/location?query=${encodeURIComponent(query)}`
         );
         const result = (await response.json()) as {
           suggestions?: LocationSuggestion[];
         };
         if (requestId === locationRequestRef.current) {
           setLocationSuggestions(response.ok ? (result.suggestions ?? []) : []);
+          setSuggestionsFailed(!response.ok);
+          setActiveSuggestionIndex(-1);
           setShowLocationSuggestions(true);
         }
       } catch {
-        if (requestId === locationRequestRef.current)
+        if (requestId === locationRequestRef.current) {
           setLocationSuggestions([]);
+          setSuggestionsFailed(true);
+        }
       } finally {
         if (requestId === locationRequestRef.current)
           setAreSuggestionsLoading(false);
@@ -182,7 +193,6 @@ export default function IrrigationPlanner() {
       objectUrlRef.current = nextUrl;
       setImageUrl(nextUrl);
       setImageFile(file!);
-      setLocationName("");
       setSavedImageUrl(null);
       setImageSaveError("");
       setImageError("");
@@ -250,9 +260,12 @@ export default function IrrigationPlanner() {
     setIsFindingLocation(true);
     setLocationError("");
     try {
-      const response = await fetch(
-        `/api/irrigation/location?query=${encodeURIComponent(selectedLocation.displayName)}`
-      );
+      const params = new URLSearchParams({
+        lat: String(selectedLocation.latitude),
+        lon: String(selectedLocation.longitude),
+        name: selectedLocation.displayName,
+      });
+      const response = await fetch(`/api/irrigation/location?${params}`);
       const result = (await response.json()) as {
         error?: string;
         displayName?: string;
@@ -287,7 +300,6 @@ export default function IrrigationPlanner() {
       setImageUrl(result.imageUrl);
       setImageFile(null);
       setSavedImageUrl(null);
-      setLocationName(result.displayName ?? locationQuery.trim());
       setImageError("");
       setCalibrationPoints([]);
       dispatch({
@@ -308,6 +320,37 @@ export default function IrrigationPlanner() {
       return false;
     } finally {
       setIsFindingLocation(false);
+    }
+  };
+
+  /** Stores a chosen suggestion; only a chosen suggestion can start the build. */
+  const selectSuggestion = (suggestion: LocationSuggestion) => {
+    setLocationQuery(suggestion.displayName);
+    setSelectedLocation(suggestion);
+    setLocationSuggestions([]);
+    setActiveSuggestionIndex(-1);
+    setShowLocationSuggestions(false);
+    setLocationError("");
+  };
+
+  /** Handles arrow, Enter and Escape keys for the address suggestion list. */
+  const handleLocationKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const isOpen = showLocationSuggestions && locationSuggestions.length > 0;
+    if (!isOpen) return;
+
+    const lastIndex = locationSuggestions.length - 1;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveSuggestionIndex(index => (index >= lastIndex ? 0 : index + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveSuggestionIndex(index => (index <= 0 ? lastIndex : index - 1));
+    } else if (event.key === "Enter" && activeSuggestionIndex >= 0) {
+      event.preventDefault();
+      selectSuggestion(locationSuggestions[activeSuggestionIndex]);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setShowLocationSuggestions(false);
     }
   };
 
@@ -352,7 +395,6 @@ export default function IrrigationPlanner() {
     setImageUrl(blankImage);
     setImageFile(null);
     setSavedImageUrl(null);
-    setLocationName("");
     setCalibrationPoints([]);
     setCalibrationError("");
     dispatch({
@@ -583,7 +625,6 @@ export default function IrrigationPlanner() {
     setImageSaveError("");
     setImageError("");
     setLocationQuery("");
-    setLocationName("");
     setLocationError("");
     setYardWidthFeet("50");
     setYardLengthFeet("40");
@@ -643,54 +684,6 @@ export default function IrrigationPlanner() {
         {!hasBaseImage && (
           <>
             <div className={irrigationPlannerStyles.setupGrid}>
-              <form
-                className={irrigationPlannerStyles.dimensionForm}
-                onSubmit={event => {
-                  event.preventDefault();
-                  void startBuild();
-                }}
-              >
-                <p className={irrigationPlannerStyles.locationLabel}>
-                  Enter your garden dimensions
-                </p>
-                <div className={irrigationPlannerStyles.dimensionFields}>
-                  <label className={irrigationPlannerStyles.dimensionLabel}>
-                    <span>Width (feet)</span>
-                    <input
-                      className={irrigationPlannerStyles.dimensionInput}
-                      type="number"
-                      min="0.1"
-                      step="0.1"
-                      value={yardWidthFeet}
-                      onChange={event => {
-                        setYardWidthFeet(event.target.value);
-                        setDimensionsTouched(true);
-                      }}
-                      required
-                    />
-                  </label>
-                  <label className={irrigationPlannerStyles.dimensionLabel}>
-                    <span>Length (feet)</span>
-                    <input
-                      className={irrigationPlannerStyles.dimensionInput}
-                      type="number"
-                      min="0.1"
-                      step="0.1"
-                      value={yardLengthFeet}
-                      onChange={event => {
-                        setYardLengthFeet(event.target.value);
-                        setDimensionsTouched(true);
-                      }}
-                      required
-                    />
-                  </label>
-                </div>
-                {dimensionError && (
-                  <p className={irrigationPlannerStyles.error} role="alert">
-                    {dimensionError}
-                  </p>
-                )}
-              </form>
               <div>
                 <form
                   className={irrigationPlannerStyles.locationForm}
@@ -711,7 +704,7 @@ export default function IrrigationPlanner() {
                         id="irrigation-location"
                         className={irrigationPlannerStyles.searchInput}
                         type="search"
-                        placeholder="Address, place, or postcode"
+                        placeholder="Start typing your address"
                         value={locationQuery}
                         onChange={event => {
                           setLocationQuery(event.target.value);
@@ -727,12 +720,20 @@ export default function IrrigationPlanner() {
                           locationSuggestions.length > 0
                         }
                         aria-controls="irrigation-location-suggestions"
+                        aria-activedescendant={
+                          activeSuggestionIndex >= 0
+                            ? `irrigation-location-option-${activeSuggestionIndex}`
+                            : undefined
+                        }
+                        onKeyDown={handleLocationKeyDown}
                         onFocus={() => setShowLocationSuggestions(true)}
                         onBlur={() => {
-                          window.setTimeout(() => {
-                            setShowLocationSuggestions(false);
-                            if (!selectedLocation) setLocationQuery("");
-                          }, 100);
+                          setShowLocationSuggestions(false);
+                          if (locationQuery.trim() && !selectedLocation) {
+                            setLocationError(
+                              "Choose an address from the suggestions."
+                            );
+                          }
                         }}
                       />
                       {locationQuery && (
@@ -742,7 +743,7 @@ export default function IrrigationPlanner() {
                           aria-label="Clear garden location"
                           onClick={() => {
                             setLocationQuery("");
-                            setLocationName("");
+                            setLocationError("");
                             setSelectedLocation(null);
                             setLocationSuggestions([]);
                             setShowLocationSuggestions(false);
@@ -751,69 +752,77 @@ export default function IrrigationPlanner() {
                           <X aria-hidden="true" size={20} strokeWidth={2.5} />
                         </button>
                       )}
+                      {showLocationSuggestions &&
+                        locationQuery.trim().length >= 3 && (
+                          <div
+                            id="irrigation-location-suggestions"
+                            className={irrigationPlannerStyles.suggestions}
+                          >
+                            <p
+                              className={
+                                irrigationPlannerStyles.suggestionStatus
+                              }
+                              role="status"
+                            >
+                              {areSuggestionsLoading && "Searching…"}
+                              {!areSuggestionsLoading &&
+                                suggestionsFailed &&
+                                "Address search is unavailable. Please try again."}
+                              {!areSuggestionsLoading &&
+                                !suggestionsFailed &&
+                                locationSuggestions.length === 0 &&
+                                "No matching addresses found."}
+                            </p>
+                            <div
+                              role="listbox"
+                              aria-label="Address suggestions"
+                            >
+                              {locationSuggestions.map((suggestion, index) => (
+                                <button
+                                  key={`${suggestion.latitude}-${suggestion.longitude}-${suggestion.displayName}`}
+                                  id={`irrigation-location-option-${index}`}
+                                  type="button"
+                                  tabIndex={-1}
+                                  className={cn(
+                                    irrigationPlannerStyles.suggestion,
+                                    index === activeSuggestionIndex &&
+                                      irrigationPlannerStyles.suggestionActive
+                                  )}
+                                  role="option"
+                                  aria-selected={
+                                    index === activeSuggestionIndex
+                                  }
+                                  onMouseDown={event => event.preventDefault()}
+                                  onClick={() => selectSuggestion(suggestion)}
+                                >
+                                  {suggestion.displayName}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                     </div>
                   </div>
                 </form>
-                {locationName && (
-                  <p className={irrigationPlannerStyles.status}>
-                    Showing: {locationName}
-                  </p>
-                )}
-                {locationError && (
-                  <p className={irrigationPlannerStyles.error} role="alert">
-                    {locationError}
-                  </p>
-                )}
-                {showLocationSuggestions &&
-                  locationQuery.trim().length >= 3 && (
-                    <div
-                      id="irrigation-location-suggestions"
-                      className={irrigationPlannerStyles.suggestions}
-                      role="listbox"
-                    >
-                      {areSuggestionsLoading && (
-                        <p className={irrigationPlannerStyles.suggestionStatus}>
-                          Searching…
-                        </p>
-                      )}
-                      {!areSuggestionsLoading &&
-                        locationSuggestions.length === 0 && (
-                          <p
-                            className={irrigationPlannerStyles.suggestionStatus}
-                          >
-                            No complete addresses found.
-                          </p>
-                        )}
-                      {locationSuggestions.map(suggestion => (
-                        <button
-                          key={`${suggestion.latitude}-${suggestion.longitude}-${suggestion.displayName}`}
-                          type="button"
-                          className={irrigationPlannerStyles.suggestion}
-                          role="option"
-                          aria-selected={
-                            selectedLocation?.displayName ===
-                            suggestion.displayName
-                          }
-                          onMouseDown={event => event.preventDefault()}
-                          onClick={() => {
-                            setLocationQuery(suggestion.displayName);
-                            setSelectedLocation(suggestion);
-                            setLocationName(suggestion.displayName);
-                            setLocationSuggestions([]);
-                            setShowLocationSuggestions(false);
-                            setLocationError("");
-                          }}
-                        >
-                          {suggestion.displayName}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 <p className={irrigationPlannerStyles.muted}>
-                  Location search by OpenStreetMap Nominatim. Imagery © Esri and
-                  its contributors; availability and usage are subject to
-                  provider terms.
+                  Address search by{" "}
+                  <a
+                    href="https://www.geoapify.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    Geoapify
+                  </a>
+                  , © OpenStreetMap contributors.
                 </p>
+                {locationError && (
+                  <div className={irrigationPlannerStyles.locationMessage}>
+                    <p className={irrigationPlannerStyles.error} role="alert">
+                      {locationError}
+                    </p>
+                  </div>
+                )}
               </div>
               <div
                 className={irrigationPlannerStyles.setupDivider}
@@ -834,8 +843,8 @@ export default function IrrigationPlanner() {
                   />
                 </label>
                 <p className={irrigationPlannerStyles.muted}>
-                  Uploaded images stay in this browser session unless you choose
-                  to save them.
+                  Uploaded images stay in this browser session unless build is
+                  saved to profile.
                 </p>
               </div>
             </div>
@@ -875,6 +884,56 @@ export default function IrrigationPlanner() {
                 {imageError}
               </p>
             )}
+            <p className={irrigationPlannerStyles.dimensionHeading}>
+              Enter your overall garden dimensions
+            </p>
+            <div className={irrigationPlannerStyles.dimensionFields}>
+              <label className={irrigationPlannerStyles.dimensionLabel}>
+                <span>Width (ft)</span>
+                <input
+                  className={irrigationPlannerStyles.dimensionInput}
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  value={yardWidthFeet}
+                  onChange={event => {
+                    setYardWidthFeet(event.target.value);
+                    setDimensionsTouched(true);
+                  }}
+                  required
+                />
+              </label>
+              <label className={irrigationPlannerStyles.dimensionLabel}>
+                <span>Length (ft)</span>
+                <input
+                  className={irrigationPlannerStyles.dimensionInput}
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  value={yardLengthFeet}
+                  onChange={event => {
+                    setYardLengthFeet(event.target.value);
+                    setDimensionsTouched(true);
+                  }}
+                  required
+                />
+              </label>
+            </div>
+            {dimensionError && (
+              <p className={irrigationPlannerStyles.error} role="alert">
+                {dimensionError}
+              </p>
+            )}
+            <p className={irrigationPageStyles.intro}>
+              <AlertTriangle
+                className={irrigationPageStyles.introIcon}
+                aria-hidden="true"
+              />
+              Note: Your builds will only be saved if you&apos;ve created a
+              profile and have logged in, then builds and changes will be saved
+              automatically. You can return to previous builds from your
+              Dashboard.
+            </p>
             <div className={irrigationPlannerStyles.startAction}>
               <button
                 type="button"
