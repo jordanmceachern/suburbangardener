@@ -186,7 +186,7 @@ export const PostPageHeaderStyles = {
 } as const;
 
 export const viewAllPostsStyles = {
-  button: "inline-flex items-center justify-center gap-2 w-fit",
+  button: "inline-flex items-center justify-center w-fit",
   iconLeft: "w-5 h-5 mr-2",
   iconRight: "w-5 h-5 ml-2",
 } as const;
