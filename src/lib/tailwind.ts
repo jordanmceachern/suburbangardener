@@ -577,6 +577,7 @@ export const toolsPageStyles = {
   cardTitle:
     "text-center text-xl font-semibold text-foreground-light dark:text-foreground-dark mb-3",
   copy: "text-foreground-light dark:text-foreground-dark mb-6",
+  inlineLink: "underline hover:no-underline",
   button: cn(
     buttonStyles.tertiary,
     "block w-fit mx-auto text-center font-medium"
@@ -600,7 +601,7 @@ export const irrigationCanvasStyles = {
   instructions: "text-base text-foreground-light dark:text-foreground-dark",
   controls: "flex gap-2",
   shell:
-    "overflow-hidden rounded-2xl border border-primary-200 bg-primary-100 shadow-inner dark:border-secondary-700 dark:bg-secondary-900",
+    "overflow-hidden rounded-2xl border border-primary-300 bg-primary-200 shadow-inner dark:border-secondary-700 dark:bg-secondary-900",
 } as const;
 
 export const irrigationPlannerStyles = {
