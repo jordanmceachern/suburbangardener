@@ -1,3 +1,7 @@
+jest.mock("next-auth", () => ({
+  getServerSession: jest.fn().mockResolvedValue({ user: { id: "user-1" } }),
+}));
+
 jest.mock("next/server", () => ({
   NextResponse: {
     json: (body: any, init?: { status?: number }) => ({

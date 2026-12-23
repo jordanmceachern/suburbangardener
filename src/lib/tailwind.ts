@@ -597,15 +597,22 @@ export const irrigationPageStyles = {
 } as const;
 
 export const irrigationCanvasStyles = {
-  toolbar: "mb-2 flex flex-wrap items-center justify-between gap-2",
+  toolbar: "mb-2 flex items-center justify-between gap-2",
   instructions: "text-base text-foreground-light dark:text-foreground-dark",
-  controls: "flex gap-2",
+  controls: "flex gap-3",
+  tooltipButton: "group relative",
+  notice:
+    "mb-2 flex items-start gap-2 text-base text-foreground-light dark:text-foreground-dark",
+  noticeIcon: "mt-0.5 h-5 w-5 shrink-0",
+  tooltip:
+    "pointer-events-none absolute left-1/2 top-full z-10 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral-900 px-2 py-1 text-sm font-normal text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100",
   shell:
     "overflow-hidden rounded-2xl border border-primary-300 bg-primary-200 shadow-inner dark:border-secondary-700 dark:bg-secondary-900",
 } as const;
 
 export const irrigationPlannerStyles = {
   shell: "space-y-5",
+  loading: "flex justify-center py-12",
   setupCard:
     "space-y-5 rounded-2xl border border-primary-200 bg-primary-100/90 p-6 shadow-sm dark:border-secondary-700 dark:bg-secondary-800/90 lg:p-8",
   setupGrid:
@@ -648,7 +655,7 @@ export const irrigationPlannerStyles = {
   uploadInput: PostFormStyles.input,
   uploadActions: "mt-3 flex flex-wrap items-center gap-3",
   startAction: "flex justify-center pt-2",
-  buildActions: "flex flex-wrap items-center justify-end gap-3",
+  buildActions: "flex flex-wrap items-start justify-end gap-3",
   saveBuildButton: cn(
     buttonStyles.primary,
     "inline-flex items-center justify-center rounded-lg px-4 py-3 text-lg font-bold"
@@ -661,14 +668,19 @@ export const irrigationPlannerStyles = {
   calibrationLabel: "text-lg text-foreground-light dark:text-foreground-dark",
   calibrationNumber:
     "w-28 rounded border border-primary-200 px-2 py-1 text-lg text-foreground-light dark:border-secondary-600 dark:bg-secondary-700 dark:text-foreground-dark",
-  actions: "flex flex-wrap gap-4",
+  // -mb-2 trims the shell's space-y-5 below the group so it matches the 12px gap between buttons.
+  actions: "-mb-2 flex flex-wrap gap-3",
   tutorial:
     "rounded-xl border border-tertiary-300 bg-tertiary-100 p-4 dark:border-tertiary-700 dark:bg-tertiary-900/60",
   tutorialTitle:
     "text-xl font-semibold text-foreground-light dark:text-foreground-dark",
   tutorialList:
     "mt-2 list-decimal space-y-1 pl-5 text-lg text-foreground-light dark:text-foreground-dark",
-  editorGrid: "grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]",
+  editorGrid:
+    "grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_15rem] lg:items-start",
+  // lg:mt-12 clears the canvas toolbar so the first button lines up with the canvas.
+  sideColumn: "space-y-5 empty:hidden lg:mt-12",
+  toolPanel: "flex flex-wrap gap-3 lg:flex-col lg:flex-nowrap",
   editorAside: "space-y-4",
   editorCard:
     "rounded-2xl border border-tertiary-300 bg-tertiary-100 p-4 dark:border-tertiary-700 dark:bg-tertiary-900/60",

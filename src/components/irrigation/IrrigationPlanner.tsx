@@ -19,11 +19,13 @@ import type {
 } from "@/lib/irrigation/types";
 import { createEmptyPlan } from "@/lib/irrigation/types";
 import {
+  clamp,
   createImageCalibration,
   feetToMetres,
   getPlanBounds,
   snapPoint,
 } from "@/lib/irrigation/units";
+import { cropImageToBlob } from "@/lib/irrigation/cropImage";
 import { validateImageUpload } from "@/lib/imageUpload";
 import { useAuth } from "@/lib/auth-nextauth";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -37,6 +39,14 @@ import {
 const IrrigationCanvas = dynamic(() => import("./IrrigationCanvas"), {
   ssr: false,
 });
+
+/** The base image that belongs to one plan state, so undo and redo can restore it across crops. */
+interface ImageSnapshot {
+  imageUrl: string | null;
+  imageFile: File | null;
+  savedImageUrl: string | null;
+  objectUrl: string | null;
+}
 
 interface LocationSuggestion {
   displayName: string;
@@ -121,12 +131,14 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
   const [knownDistance, setKnownDistance] = useState("5");
   const [calibrationError, setCalibrationError] = useState("");
   const [buildError, setBuildError] = useState("");
+  const [cropError, setCropError] = useState("");
   const [deleteBuildConfirmOpen, setDeleteBuildConfirmOpen] = useState(false);
   const [deleteBuildCooldown, setDeleteBuildCooldown] = useState(false);
   const [isDeletingBuild, setIsDeletingBuild] = useState(false);
   const [deleteBuildError, setDeleteBuildError] = useState("");
   const [isSavingBuild, setIsSavingBuild] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [isLoadingBuild, setIsLoadingBuild] = useState(Boolean(buildId));
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const deleteBuildTimeoutRef = useRef<number | null>(null);
   const isDeletingBuildRef = useRef(false);
@@ -137,6 +149,10 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
   );
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const objectUrlRef = useRef<string | null>(null);
+  const imageSnapshotsRef = useRef(
+    new WeakMap<IrrigationPlan, ImageSnapshot>()
+  );
+  const retainedObjectUrlsRef = useRef(new Set<string>());
   const restartLockRef = useRef(false);
   const restartTimeoutRef = useRef<number | null>(null);
   const suggestionIndexRef = useRef(0);
@@ -158,6 +174,7 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
     }
     if (!isAuthenticated) {
       setBuildError("Sign in to open your saved irrigation builds.");
+      setIsLoadingBuild(false);
       return;
     }
 
@@ -205,13 +222,17 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
         setBuildError(
           error instanceof Error ? error.message : "Unable to open this build."
         );
+      } finally {
+        setIsLoadingBuild(false);
       }
     })();
   }, [buildId, isAuthenticated, isAuthLoading]);
 
   useEffect(() => {
+    const retained = retainedObjectUrlsRef.current;
     return () => {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      retained.forEach(url => URL.revokeObjectURL(url));
     };
   }, []);
 
@@ -312,6 +333,24 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
   /** Changes the planner interaction mode. */
   const setMode = (mode: PlannerMode) => dispatch({ type: "set-mode", mode });
 
+  /** Uploads a yard image and returns its persistent URL. */
+  const uploadYardImage = async (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch("/api/irrigation/image", {
+      method: "POST",
+      body: formData,
+    });
+    const result = (await response.json()) as {
+      url?: string;
+      error?: string;
+    };
+    if (!response.ok || !result.url) {
+      throw new Error(result.error || "Unable to save the yard image.");
+    }
+    return result.url;
+  };
+
   /** Uploads the selected yard image for authenticated persistence. */
   const saveImageToCloudinary = async () => {
     if (!isAuthenticated || !imageFile || isSavingImage) return;
@@ -319,20 +358,7 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
     setIsSavingImage(true);
     setImageSaveError("");
     try {
-      const formData = new FormData();
-      formData.append("file", imageFile);
-      const response = await fetch("/api/irrigation/image", {
-        method: "POST",
-        body: formData,
-      });
-      const result = (await response.json()) as {
-        url?: string;
-        error?: string;
-      };
-      if (!response.ok || !result.url) {
-        throw new Error(result.error || "Unable to save the yard image.");
-      }
-      setSavedImageUrl(result.url);
+      setSavedImageUrl(await uploadYardImage(imageFile));
     } catch (error) {
       setImageSaveError(
         error instanceof Error
@@ -719,7 +745,7 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
     dispatch({ type: "replace-plan", plan: createEmptyPlan() });
   };
 
-  /** Returns the planner to a clean garden-details entry state after a guarded confirmation. */
+  /** Clears the pipes and equipment but keeps the garden image and its calibration, after a guarded confirmation. */
   const restartBuild = () => {
     if (restartLockRef.current || isRestarting || restartCooldown) return;
 
@@ -728,13 +754,19 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
       setRestartCooldown(true);
       restartTimeoutRef.current = window.setTimeout(() => {
         setRestartCooldown(false);
-      }, 5000);
+      }, 1500);
       return;
     }
 
     restartLockRef.current = true;
     setIsRestarting(true);
-    resetBuildState();
+    setRestartConfirmOpen(false);
+    setShowTutorial(false);
+    setBuildError("");
+    dispatch({
+      type: "replace-plan",
+      plan: { ...plan, nodes: [], edges: [] },
+    });
 
     window.setTimeout(() => {
       restartLockRef.current = false;
@@ -824,6 +856,157 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
     } finally {
       setIsStarting(false);
     }
+  };
+
+  /** Crops the yard image to a region (metres), keeping the scale and moving equipment with it. */
+  const cropImage = async (
+    region: { x: number; y: number; width: number; height: number },
+    rotationDegrees: number
+  ): Promise<boolean> => {
+    const yardImage = plan.yardImage;
+    const calibration = yardImage?.calibration;
+    if (!yardImage || !calibration || !imageUrl) return false;
+
+    setCropError("");
+    const metresPerPixel = calibration.metersPerPixel;
+    const sourceWidth = yardImage.naturalWidthPx;
+    const sourceHeight = yardImage.naturalHeightPx;
+    const x = clamp(Math.round(region.x / metresPerPixel), 0, sourceWidth - 1);
+    const y = clamp(Math.round(region.y / metresPerPixel), 0, sourceHeight - 1);
+    const width = clamp(
+      Math.round(region.width / metresPerPixel),
+      1,
+      sourceWidth - x
+    );
+    const height = clamp(
+      Math.round(region.height / metresPerPixel),
+      1,
+      sourceHeight - y
+    );
+
+    try {
+      let nextImageUrl: string;
+      let nextImageFile: File | null = imageFile;
+      let nextObjectUrl: string | null = null;
+      const nextSavedImageUrl: string | null = null;
+      if (imageUrl.startsWith("data:image/svg+xml")) {
+        nextImageUrl = createBlankYardImageUrl(width, height);
+      } else {
+        const mimeType =
+          imageFile?.type === "image/png" ? "image/png" : "image/jpeg";
+        const blob = await cropImageToBlob({
+          url: imageUrl,
+          widthPx: sourceWidth,
+          heightPx: sourceHeight,
+          region: { x, y, width, height },
+          rotationDegrees,
+          mimeType,
+        });
+        nextImageFile = new File(
+          [blob],
+          `cropped-garden.${mimeType === "image/png" ? "png" : "jpg"}`,
+          { type: mimeType }
+        );
+        const validationError = validateImageUpload(nextImageFile);
+        if (validationError) throw new Error(validationError);
+        nextObjectUrl = URL.createObjectURL(nextImageFile);
+        nextImageUrl = nextObjectUrl;
+      }
+
+      const originX = x * metresPerPixel;
+      const originY = y * metresPerPixel;
+      const newWidth = width * metresPerPixel;
+      const newHeight = height * metresPerPixel;
+      const tolerance = metresPerPixel;
+      const nodes = plan.nodes
+        .map(node => ({
+          ...node,
+          position: {
+            x: node.position.x - originX,
+            y: node.position.y - originY,
+          },
+        }))
+        .filter(
+          node =>
+            node.position.x >= -tolerance &&
+            node.position.x <= newWidth + tolerance &&
+            node.position.y >= -tolerance &&
+            node.position.y <= newHeight + tolerance
+        )
+        .map(node => ({
+          ...node,
+          position: {
+            x: clamp(node.position.x, 0, newWidth),
+            y: clamp(node.position.y, 0, newHeight),
+          },
+        }));
+      const nodeIds = new Set(nodes.map(node => node.id));
+      const shiftPoint = (point: ImagePointPx): ImagePointPx => ({
+        xPx: point.xPx - x,
+        yPx: point.yPx - y,
+      });
+
+      // Earlier crops stay on the undo stack, so their blob URLs are kept until unmount.
+      imageSnapshotsRef.current.set(plan, {
+        imageUrl,
+        imageFile,
+        savedImageUrl,
+        objectUrl: objectUrlRef.current,
+      });
+      const nextPlan: IrrigationPlan = {
+        ...plan,
+        fallbackBounds: { width: newWidth, height: newHeight },
+        nodes,
+        edges: plan.edges.filter(
+          edge => nodeIds.has(edge.from) && nodeIds.has(edge.to)
+        ),
+        yardImage: {
+          ...yardImage,
+          // Cleared so the garden size is derived from the cropped image.
+          gardenSizeFeet: undefined,
+          naturalWidthPx: width,
+          naturalHeightPx: height,
+          calibration: {
+            ...calibration,
+            firstPointPx: shiftPoint(calibration.firstPointPx),
+            secondPointPx: shiftPoint(calibration.secondPointPx),
+          },
+        },
+      };
+      imageSnapshotsRef.current.set(nextPlan, {
+        imageUrl: nextImageUrl,
+        imageFile: nextImageFile,
+        savedImageUrl: nextSavedImageUrl,
+        objectUrl: nextObjectUrl,
+      });
+      if (nextObjectUrl) retainedObjectUrlsRef.current.add(nextObjectUrl);
+      objectUrlRef.current = nextObjectUrl;
+      setImageUrl(nextImageUrl);
+      setImageFile(nextImageFile);
+      setSavedImageUrl(nextSavedImageUrl);
+      setImageSaveError("");
+      setBuildError("");
+      dispatch({ type: "replace-plan", plan: nextPlan });
+      return true;
+    } catch (error) {
+      setCropError(
+        error instanceof Error ? error.message : "Unable to crop the image."
+      );
+      return false;
+    }
+  };
+
+  /** Undoes or redoes a plan change, restoring the base image when it crosses a crop. */
+  const stepHistory = (direction: "undo" | "redo") => {
+    const target = direction === "undo" ? state.past.at(-1) : state.future[0];
+    const snapshot = target && imageSnapshotsRef.current.get(target);
+    if (snapshot) {
+      objectUrlRef.current = snapshot.objectUrl;
+      setImageUrl(snapshot.imageUrl);
+      setImageFile(snapshot.imageFile);
+      setSavedImageUrl(snapshot.savedImageUrl);
+    }
+    dispatch({ type: direction });
   };
 
   const hasBaseImage = Boolean(imageUrl && plan.yardImage);
@@ -940,6 +1123,14 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
       selectedLocation ||
       (dimensionsTouched && yardWidthFeet && yardLengthFeet))
   );
+
+  if (isAuthLoading || isLoadingBuild) {
+    return (
+      <div className={irrigationPlannerStyles.loading}>
+        <LoadingSpinner />
+      </div>
+    );
+  }
 
   return (
     <div className={irrigationPlannerStyles.shell}>
@@ -1322,7 +1513,7 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
               {isRestarting
                 ? "Restarting…"
                 : restartConfirmOpen
-                  ? "Click again to confirm"
+                  ? "Are you sure?"
                   : "Restart Build"}
             </button>
           </div>
@@ -1361,88 +1552,7 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
 
         {isBuildStarted && hasBaseImage && (
           <>
-            {isReadyToPlan && (
-              <div
-                className={irrigationPlannerStyles.actions}
-                aria-label="Planner actions"
-              >
-                <button
-                  type="button"
-                  className={buttonStyles.primary}
-                  onClick={() => setMode("placing-source")}
-                  disabled={plan.nodes.some(node => node.kind === "source")}
-                >
-                  Add water source
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.tertiary}
-                  onClick={() => setMode("placing-joint")}
-                >
-                  Add joint
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.tertiary}
-                  onClick={() => setMode("placing-head")}
-                >
-                  Add sprinkler
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.tertiary}
-                  disabled={!selectedNode}
-                  onClick={() =>
-                    selectedNode &&
-                    dispatch({
-                      type: "begin-connection",
-                      nodeId: selectedNode.id,
-                    })
-                  }
-                >
-                  Connect from selected
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.danger}
-                  disabled={!state.selection}
-                  onClick={deleteSelection}
-                >
-                  Delete selected
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.secondary}
-                  onClick={() => dispatch({ type: "cancel" })}
-                >
-                  Cancel mode
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.tertiary}
-                  disabled={state.past.length === 0}
-                  onClick={() => dispatch({ type: "undo" })}
-                >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.tertiary}
-                  disabled={state.future.length === 0}
-                  onClick={() => dispatch({ type: "redo" })}
-                >
-                  Redo
-                </button>
-              </div>
-            )}
-
-            <div
-              className={
-                selectedNode || selectedEdge
-                  ? irrigationPlannerStyles.editorGrid
-                  : ""
-              }
-            >
+            <div className={irrigationPlannerStyles.editorGrid}>
               <IrrigationCanvas
                 plan={plan}
                 imageUrl={imageUrl}
@@ -1450,6 +1560,12 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
                 selection={state.selection}
                 connectingFrom={state.connectingFrom}
                 calibrationPoints={calibrationPoints}
+                canUndo={state.past.length > 0}
+                canRedo={state.future.length > 0}
+                onUndo={() => stepHistory("undo")}
+                onRedo={() => stepHistory("redo")}
+                onCrop={cropImage}
+                cropError={cropError}
                 onBackgroundPoint={placeAt}
                 onMoveNode={(nodeId, position) =>
                   dispatch({ type: "move-node", nodeId, position })
@@ -1469,75 +1585,136 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
                 onConnectNode={connectTo}
               />
 
-              {(selectedNode || selectedEdge) && (
-                <aside className={irrigationPlannerStyles.editorAside}>
-                  <section className={irrigationPlannerStyles.editorCard}>
-                    <h2 className={irrigationPlannerStyles.editorTitle}>
-                      Selected {selectedNode ? selectedNode.kind : "pipe"}
-                    </h2>
-                    {selectedNode && (
-                      <div className={irrigationPlannerStyles.editorContent}>
-                        <label className={irrigationPlannerStyles.fieldLabel}>
-                          <span
-                            className={irrigationPlannerStyles.fieldLabelText}
-                          >
-                            Label
-                          </span>
-                          <input
-                            className={irrigationPlannerStyles.input}
-                            value={selectedNode.label}
-                            onChange={event =>
-                              dispatch({
-                                type: "update-node",
-                                node: {
-                                  ...selectedNode,
-                                  label: event.target.value,
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                        <p>
-                          X {selectedNode.position.x.toFixed(2)} m · Y{" "}
-                          {selectedNode.position.y.toFixed(2)} m
-                        </p>
-                      </div>
-                    )}
-                    {selectedEdge && (
-                      <div className={irrigationPlannerStyles.editorContent}>
-                        <label className={irrigationPlannerStyles.fieldLabel}>
-                          <span
-                            className={irrigationPlannerStyles.fieldLabelText}
-                          >
-                            Diameter (mm)
-                          </span>
-                          <input
-                            className={irrigationPlannerStyles.input}
-                            type="number"
-                            min="1"
-                            value={selectedEdge.diameter}
-                            onChange={event =>
-                              dispatch({
-                                type: "update-edge",
-                                edge: {
-                                  ...selectedEdge,
-                                  diameter: Math.max(
-                                    1,
-                                    Number(event.target.value)
-                                  ),
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                        <p className={irrigationPlannerStyles.status}>
-                          Material: {selectedEdge.material}
-                        </p>
-                      </div>
-                    )}
-                  </section>
-                </aside>
-              )}
+              <div className={irrigationPlannerStyles.sideColumn}>
+                {isReadyToPlan && (
+                  <div
+                    className={irrigationPlannerStyles.toolPanel}
+                    aria-label="Planner actions"
+                  >
+                    <button
+                      type="button"
+                      className={buttonStyles.primary}
+                      onClick={() => setMode("placing-source")}
+                      disabled={plan.nodes.some(node => node.kind === "source")}
+                    >
+                      Add water source
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonStyles.tertiary}
+                      onClick={() => setMode("placing-joint")}
+                    >
+                      Add joint
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonStyles.tertiary}
+                      onClick={() => setMode("placing-head")}
+                    >
+                      Add sprinkler
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonStyles.tertiary}
+                      disabled={!selectedNode}
+                      onClick={() =>
+                        selectedNode &&
+                        dispatch({
+                          type: "begin-connection",
+                          nodeId: selectedNode.id,
+                        })
+                      }
+                    >
+                      Connect from selected
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonStyles.danger}
+                      disabled={!state.selection}
+                      onClick={deleteSelection}
+                    >
+                      Delete selected
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonStyles.secondary}
+                      onClick={() => dispatch({ type: "cancel" })}
+                    >
+                      Cancel mode
+                    </button>
+                  </div>
+                )}
+
+                {(selectedNode || selectedEdge) && (
+                  <aside className={irrigationPlannerStyles.editorAside}>
+                    <section className={irrigationPlannerStyles.editorCard}>
+                      <h2 className={irrigationPlannerStyles.editorTitle}>
+                        Selected {selectedNode ? selectedNode.kind : "pipe"}
+                      </h2>
+                      {selectedNode && (
+                        <div className={irrigationPlannerStyles.editorContent}>
+                          <label className={irrigationPlannerStyles.fieldLabel}>
+                            <span
+                              className={irrigationPlannerStyles.fieldLabelText}
+                            >
+                              Label
+                            </span>
+                            <input
+                              className={irrigationPlannerStyles.input}
+                              value={selectedNode.label}
+                              onChange={event =>
+                                dispatch({
+                                  type: "update-node",
+                                  node: {
+                                    ...selectedNode,
+                                    label: event.target.value,
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                          <p>
+                            X {selectedNode.position.x.toFixed(2)} m · Y{" "}
+                            {selectedNode.position.y.toFixed(2)} m
+                          </p>
+                        </div>
+                      )}
+                      {selectedEdge && (
+                        <div className={irrigationPlannerStyles.editorContent}>
+                          <label className={irrigationPlannerStyles.fieldLabel}>
+                            <span
+                              className={irrigationPlannerStyles.fieldLabelText}
+                            >
+                              Diameter (mm)
+                            </span>
+                            <input
+                              className={irrigationPlannerStyles.input}
+                              type="number"
+                              min="1"
+                              value={selectedEdge.diameter}
+                              onChange={event =>
+                                dispatch({
+                                  type: "update-edge",
+                                  edge: {
+                                    ...selectedEdge,
+                                    diameter: Math.max(
+                                      1,
+                                      Number(event.target.value)
+                                    ),
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                          <p className={irrigationPlannerStyles.status}>
+                            Material: {selectedEdge.material}
+                          </p>
+                        </div>
+                      )}
+                    </section>
+                  </aside>
+                )}
+              </div>
             </div>
 
             {isAuthenticated && (
@@ -1568,42 +1745,47 @@ export default function IrrigationPlanner({ buildId }: { buildId?: string }) {
                       </span>
                     )}
                   </button>
-                  <button
-                    type="button"
-                    className="dashboard-delete-button !w-auto !font-normal"
-                    onClick={() => void deleteBuild()}
-                    disabled={isDeletingBuild || deleteBuildCooldown}
-                  >
-                    {deleteBuildCooldown ? (
-                      <span className="dashboard-delete-content">
-                        <LoadingSpinner
-                          size="sm"
-                          className="h-6 leading-none text-white"
-                          text=""
-                        />
-                        <span>Deleting build...</span>
-                      </span>
-                    ) : (
-                      <span className="dashboard-delete-content">
+                  <div className="flex flex-col items-end gap-1">
+                    <button
+                      type="button"
+                      className="dashboard-delete-button !w-auto !font-normal"
+                      onClick={() => void deleteBuild()}
+                      disabled={isDeletingBuild || deleteBuildCooldown}
+                    >
+                      {deleteBuildCooldown ? (
+                        <span className="dashboard-delete-content">
+                          <LoadingSpinner
+                            size="sm"
+                            className="h-6 leading-none text-white"
+                            text=""
+                          />
+                          <span>Deleting build...</span>
+                        </span>
+                      ) : (
+                        <span className="dashboard-delete-content">
+                          <AlertTriangle
+                            className="dashboard-delete-icon"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {deleteBuildConfirmOpen
+                              ? "Are you sure? Delete build"
+                              : "Delete build"}
+                          </span>
+                        </span>
+                      )}
+                    </button>
+                    {deleteBuildConfirmOpen && (
+                      <p className="dashboard-delete-warning !mt-0 inline-flex items-center gap-2">
                         <AlertTriangle
                           className="dashboard-delete-icon"
                           aria-hidden="true"
                         />
-                        <span>
-                          {deleteBuildConfirmOpen
-                            ? "Are you sure? Delete build"
-                            : "Delete build"}
-                        </span>
-                      </span>
+                        This will permanently delete this saved build.
+                      </p>
                     )}
-                  </button>
+                  </div>
                 </div>
-
-                {deleteBuildConfirmOpen && (
-                  <p className="dashboard-delete-warning">
-                    This will permanently delete this saved build.
-                  </p>
-                )}
 
                 {deleteBuildError && (
                   <p className="dashboard-delete-error">{deleteBuildError}</p>

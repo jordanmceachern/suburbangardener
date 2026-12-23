@@ -1,3 +1,7 @@
+jest.mock("next-auth", () => ({
+  getServerSession: jest.fn(),
+}));
+
 jest.mock("next/server", () => ({
   NextResponse: {
     json: jest.fn((body, init) => ({
@@ -20,10 +24,23 @@ const {
   validateImageUpload,
 } = require("../src/lib/cloudinary");
 const { NextResponse } = require("next/server");
+const { getServerSession } = require("next-auth");
 
 describe("upload route", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    getServerSession.mockResolvedValue({ user: { id: "user-1" } });
+  });
+
+  it("rejects uploads from visitors who are not signed in", async () => {
+    getServerSession.mockResolvedValue(null);
+    const formData = new FormData();
+    formData.append("file", new Blob(["x"], { type: "image/png" }));
+
+    const response = await POST({ formData: async () => formData } as any);
+
+    expect(response.status).toBe(401);
+    expect(uploadImageToCloudinary).not.toHaveBeenCalled();
   });
 
   it("accepts blob-like uploads when the File global is unavailable", async () => {

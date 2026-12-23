@@ -59,6 +59,10 @@ export default function IrrigationPlannerPage({
               Click the <strong>Tutorial</strong> button for a walkthrough of
               the tool and guidance for preparing your irrigation system.
             </li>
+            <li>
+              Be sure to save your progress to be able to return to your build
+              later.
+            </li>
           </ul>
         </header>
         <IrrigationPlanner buildId={buildId} />
